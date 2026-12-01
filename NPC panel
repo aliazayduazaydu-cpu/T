@@ -1,5 +1,5 @@
---// ALAWI NPC CONTROL PANEL V5
---// Grey Aura Highlight on Selected NPC + Rounded Modern UI + Clear Minecraft Theme
+--// ALAWI NPC CONTROL PANEL V6
+--// Fixed Toggles + Persistent Grey Aura + Instant Stop Control + Rounded Minecraft UI
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -13,7 +13,7 @@ local Camera = workspace.CurrentCamera
 local function resolveGuiParent()
 	local ok = pcall(function()
 		local test = Instance.new("Folder")
-		test.Name = "_AlawiV5Probe"
+		test.Name = "_AlawiV6Probe"
 		test.Parent = CoreGui
 		test:Destroy()
 	end)
@@ -24,11 +24,11 @@ end
 local GuiParent = resolveGuiParent()
 if not GuiParent then return end
 
-local oldGui = GuiParent:FindFirstChild("AlawiNPCControl_V5")
+local oldGui = GuiParent:FindFirstChild("AlawiNPCControl_V6")
 if oldGui then oldGui:Destroy() end
 
-local oldHighlight = workspace:FindFirstChild("Alawi_SelectedNPC_GreyAura")
-if oldHighlight then oldHighlight:Destroy() end
+local oldHalo = workspace:FindFirstChild("Alawi_GreyAura_Highlight")
+if oldHalo then oldHalo:Destroy() end
 
 --// Icons from Icons.txt
 local Icons = {
@@ -75,14 +75,12 @@ local Pal = {
 	Void = Color3.fromRGB(13, 15, 20),
 	Panel = Color3.fromRGB(22, 25, 33),
 	Card = Color3.fromRGB(32, 36, 48),
-	CardActive = Color3.fromRGB(43, 49, 66),
+	CardOn = Color3.fromRGB(46, 52, 70),
 	HeaderBg = Color3.fromRGB(10, 12, 16),
 
-	-- Grey Halo / Iron Accent
 	GreyHalo = Color3.fromRGB(165, 172, 184),
-	GreyOutline = Color3.fromRGB(210, 216, 226),
+	GreyOutline = Color3.fromRGB(215, 222, 232),
 
-	-- Minecraft Block Accents
 	Redstone = Color3.fromRGB(224, 48, 62),
 	RedstoneDark = Color3.fromRGB(130, 20, 30),
 	Emerald = Color3.fromRGB(46, 204, 113),
@@ -103,7 +101,7 @@ local function roundCorner(obj, radius)
 	return c
 end
 
-local function pixelStroke(obj, color, thickness)
+local function makeStroke(obj, color, thickness)
 	local s = Instance.new("UIStroke")
 	s.Color = color or Pal.GreyHalo
 	s.Thickness = thickness or 2
@@ -121,37 +119,45 @@ local function clampToggleToScreen(btn, posVec)
 	return UDim2.fromOffset(x, y)
 end
 
---// Grey Aura Highlight around Selected NPC
-local SelectedHighlight = Instance.new("Highlight")
-SelectedHighlight.Name = "Alawi_SelectedNPC_GreyAura"
-SelectedHighlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-SelectedHighlight.FillColor = Pal.GreyHalo
-SelectedHighlight.FillTransparency = 0.52
-SelectedHighlight.OutlineColor = Pal.GreyOutline
-SelectedHighlight.OutlineTransparency = 0.05
-SelectedHighlight.Enabled = false
-SelectedHighlight.Parent = workspace
+--// Persistent Grey Aura Highlight around Selected NPC
+local GreyHighlight = Instance.new("Highlight")
+GreyHighlight.Name = "Alawi_GreyAura_Highlight"
+GreyHighlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+GreyHighlight.FillColor = Pal.GreyHalo
+GreyHighlight.FillTransparency = 0.5
+GreyHighlight.OutlineColor = Pal.GreyOutline
+GreyHighlight.OutlineTransparency = 0.05
+GreyHighlight.Enabled = false
+GreyHighlight.Parent = workspace
 
-local function updateSelectedHighlight(npcModel)
-	if npcModel and npcModel.Parent then
-		SelectedHighlight.Adornee = npcModel
-		SelectedHighlight.Enabled = true
+local function syncGreyHighlight()
+	local npc = State.SelectedNPC
+	if npc and npc.Parent then
+		if GreyHighlight.Parent ~= workspace then
+			GreyHighlight.Parent = workspace
+		end
+		GreyHighlight.Adornee = npc
+		GreyHighlight.FillColor = Pal.GreyHalo
+		GreyHighlight.FillTransparency = 0.5
+		GreyHighlight.OutlineColor = Pal.GreyOutline
+		GreyHighlight.OutlineTransparency = 0.05
+		GreyHighlight.Enabled = true
 	else
-		SelectedHighlight.Adornee = nil
-		SelectedHighlight.Enabled = false
+		GreyHighlight.Enabled = false
+		GreyHighlight.Adornee = nil
 	end
 end
 
 --// ScreenGui
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "AlawiNPCControl_V5"
+ScreenGui.Name = "AlawiNPCControl_V6"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.IgnoreGuiInset = true
 ScreenGui.DisplayOrder = 999999
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = GuiParent
 
---// Independent Floating Toggle Button (Above all panels, drag vs tap separated)
+--// Floating Toggle Button (Above all panels, drag vs tap separated)
 local ToggleBtn = Instance.new("ImageButton")
 ToggleBtn.Name = "FloatingToggle"
 ToggleBtn.Size = UDim2.fromOffset(50, 50)
@@ -163,7 +169,7 @@ ToggleBtn.ScaleType = Enum.ScaleType.Fit
 ToggleBtn.ZIndex = 600
 ToggleBtn.Parent = ScreenGui
 roundCorner(ToggleBtn, 12)
-pixelStroke(ToggleBtn, Pal.GreyHalo, 2)
+makeStroke(ToggleBtn, Pal.GreyHalo, 2)
 
 local tPad = Instance.new("UIPadding")
 tPad.PaddingTop = UDim.new(0, 8)
@@ -172,9 +178,9 @@ tPad.PaddingLeft = UDim.new(0, 8)
 tPad.PaddingRight = UDim.new(0, 8)
 tPad.Parent = ToggleBtn
 
---// Main Horizontal Panel (Rounded Modern + Minecraft Block Borders)
+--// Main Horizontal Panel
 local MainFrame = Instance.new("Frame")
-MainFrame.Name = "HorizontalPanel_V5"
+MainFrame.Name = "HorizontalPanel_V6"
 MainFrame.Size = UDim2.fromOffset(572, 252)
 MainFrame.Position = UDim2.fromOffset(74, 62)
 MainFrame.BackgroundColor3 = Pal.Void
@@ -182,7 +188,7 @@ MainFrame.BorderSizePixel = 0
 MainFrame.ZIndex = 100
 MainFrame.Parent = ScreenGui
 roundCorner(MainFrame, 14)
-pixelStroke(MainFrame, Pal.GreyHalo, 2)
+makeStroke(MainFrame, Pal.GreyHalo, 2)
 
 -- Header Bar
 local Header = Instance.new("Frame")
@@ -193,7 +199,7 @@ Header.ZIndex = 102
 Header.Parent = MainFrame
 roundCorner(Header, 12)
 
--- Minecraft multi-block accent bar inside header bottom
+-- Minecraft multi-block bar
 local BlockBar = Instance.new("Frame")
 BlockBar.Size = UDim2.new(1, -16, 0, 3)
 BlockBar.Position = UDim2.new(0, 8, 1, -4)
@@ -258,7 +264,7 @@ TargetPill.BorderSizePixel = 0
 TargetPill.ZIndex = 103
 TargetPill.Parent = Header
 roundCorner(TargetPill, 7)
-pixelStroke(TargetPill, Pal.GreyHalo, 1)
+makeStroke(TargetPill, Pal.GreyHalo, 1)
 
 local TargetIc = Instance.new("ImageLabel")
 TargetIc.Size = UDim2.fromOffset(12, 12)
@@ -293,7 +299,7 @@ ResetBtn.TextSize = 9
 ResetBtn.ZIndex = 103
 ResetBtn.Parent = Header
 roundCorner(ResetBtn, 6)
-pixelStroke(ResetBtn, Pal.Lapis, 1)
+makeStroke(ResetBtn, Pal.Lapis, 1)
 
 local CloseBtn = Instance.new("ImageButton")
 CloseBtn.Size = UDim2.fromOffset(22, 22)
@@ -304,7 +310,7 @@ CloseBtn.ImageColor3 = Pal.Text
 CloseBtn.ZIndex = 103
 CloseBtn.Parent = Header
 roundCorner(CloseBtn, 6)
-pixelStroke(CloseBtn, Pal.RedstoneDark, 1)
+makeStroke(CloseBtn, Pal.RedstoneDark, 1)
 
 --// Horizontal 3-Column Body
 local Body = Instance.new("Frame")
@@ -329,7 +335,7 @@ local function makeColumn(order, widthScale, accentColor, titleText, iconId)
 	col.ZIndex = 103
 	col.Parent = Body
 	roundCorner(col, 10)
-	pixelStroke(col, accentColor, 2)
+	makeStroke(col, accentColor, 2)
 
 	local banner = Instance.new("Frame")
 	banner.Size = UDim2.new(1, -8, 0, 22)
@@ -393,7 +399,7 @@ local function makeBtn(parentScroll, order, text, iconId, accent, onClick)
 	b.ZIndex = 105
 	b.Parent = parentScroll
 	roundCorner(b, 7)
-	pixelStroke(b, accent, 1)
+	local stroke = makeStroke(b, accent, 1)
 
 	local ic = Instance.new("ImageLabel")
 	ic.Size = UDim2.fromOffset(13, 13)
@@ -418,15 +424,35 @@ local function makeBtn(parentScroll, order, text, iconId, accent, onClick)
 	t.Parent = b
 
 	b.MouseButton1Click:Connect(onClick)
-	return b, t
+	return b, t, stroke
 end
 
-local function makeToggle(parentScroll, order, text, iconId, accent, getter, setter)
-	local b, t = makeBtn(parentScroll, order, text, iconId, accent, function()
-		setter(not getter())
+--// Rock-Solid Toggle Builder (Updates existing UIStroke + Badge + Background cleanly)
+local function makeToggle(parentScroll, order, labelText, iconId, accent, getter, setter)
+	local tag
+	local b, t, stroke
+
+	local function paintToggle()
+		local active = getter() == true
+		if tag then
+			tag.Text = active and "ON" or "OFF"
+			tag.TextColor3 = active and Pal.Gold or Pal.SubText
+		end
+		if b then
+			b.BackgroundColor3 = active and Pal.CardOn or Pal.Card
+		end
+		if stroke then
+			stroke.Color = active and Pal.Gold or accent
+		end
+	end
+
+	b, t, stroke = makeBtn(parentScroll, order, labelText, iconId, accent, function()
+		local nextVal = not (getter() == true)
+		setter(nextVal)
+		paintToggle()
 	end)
 
-	local tag = Instance.new("TextLabel")
+	tag = Instance.new("TextLabel")
 	tag.Size = UDim2.fromOffset(32, 16)
 	tag.Position = UDim2.new(1, -36, 0.5, -8)
 	tag.BackgroundColor3 = Pal.HeaderBg
@@ -438,15 +464,8 @@ local function makeToggle(parentScroll, order, text, iconId, accent, getter, set
 	tag.Parent = b
 	roundCorner(tag, 5)
 
-	local function refresh()
-		local active = getter()
-		tag.Text = active and "ON" or "OFF"
-		tag.TextColor3 = active and Pal.Gold or Pal.SubText
-		b.BackgroundColor3 = active and Pal.CardActive or Pal.Card
-		pixelStroke(b, active and Pal.Gold or accent, 1)
-	end
-
-	return b, t, refresh
+	paintToggle()
+	return b, t, paintToggle
 end
 
 --// NPC & Character Helpers
@@ -476,9 +495,47 @@ local function listNPCs()
 	return out
 end
 
+local function restorePlayerCamera()
+	pcall(function()
+		Camera.CameraType = Enum.CameraType.Custom
+		local char = LocalPlayer.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local hrp = char and getHRP(char)
+		if hum then
+			hum.PlatformStand = false
+			Camera.CameraSubject = hum
+		elseif hrp then
+			Camera.CameraSubject = hrp
+		end
+	end)
+end
+
+local function setControlState(enable)
+	State.ControlActive = (enable == true)
+	if State.ControlActive and State.SelectedNPC and State.SelectedNPC.Parent then
+		local npcHRP = getHRP(State.SelectedNPC)
+		local npcHum = State.SelectedNPC:FindFirstChildOfClass("Humanoid")
+		if npcHRP or npcHum then
+			pcall(function()
+				Camera.CameraType = Enum.CameraType.Custom
+				Camera.CameraSubject = npcHum or npcHRP
+				if npcHum then
+					npcHum.WalkSpeed = State.NpcSpeed
+				end
+			end)
+			return
+		end
+	end
+	State.ControlActive = false
+	restorePlayerCamera()
+end
+
 local function setSelectedNPC(model)
+	if State.ControlActive and model ~= State.SelectedNPC then
+		setControlState(false)
+	end
 	State.SelectedNPC = model
-	updateSelectedHighlight(model)
+	syncGreyHighlight()
 	if model then
 		TargetLbl.Text = "Target: " .. model.Name
 		TargetLbl.TextColor3 = Pal.GreyOutline
@@ -555,15 +612,15 @@ local function speedNPC(targetModel, spd)
 	end
 end
 
-local function getNearestTarget(fromPos, maxDist, includePlayers)
-	local best, bestD = nil, maxDist or math.huge
+local function getNearestTarget(origin, maxDist, includePlayers)
+	local best, bestDist = nil, maxDist or math.huge
 	for _, npc in ipairs(listNPCs()) do
 		local hum = npc:FindFirstChildOfClass("Humanoid")
 		local hrp = getHRP(npc)
 		if hum and hum.Health > 0 and hrp then
-			local d = (hrp.Position - fromPos).Magnitude
-			if d < bestD then
-				bestD = d
+			local d = (hrp.Position - origin).Magnitude
+			if d < bestDist then
+				bestDist = d
 				best = npc
 			end
 		end
@@ -574,9 +631,9 @@ local function getNearestTarget(fromPos, maxDist, includePlayers)
 				local hum = plr.Character:FindFirstChildOfClass("Humanoid")
 				local hrp = getHRP(plr.Character)
 				if hum and hum.Health > 0 and hrp then
-					local d = (hrp.Position - fromPos).Magnitude
-					if d < bestD then
-						bestD = d
+					local d = (hrp.Position - origin).Magnitude
+					if d < bestDist then
+						bestDist = d
 						best = plr.Character
 					end
 				end
@@ -586,7 +643,7 @@ local function getNearestTarget(fromPos, maxDist, includePlayers)
 	return best
 end
 
-local function attackNearestEntity()
+local function performAttackNearest()
 	local char = LocalPlayer.Character
 	local myHRP = char and getHRP(char)
 	local myHum = char and char:FindFirstChildOfClass("Humanoid")
@@ -603,36 +660,6 @@ local function attackNearestEntity()
 				flingWithoutTouch(target)
 			end
 		end
-	end
-end
-
-local function setControlMode(enabled)
-	State.ControlActive = enabled
-	local char = LocalPlayer.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local npc = State.SelectedNPC
-	local npcHum = npc and npc:FindFirstChildOfClass("Humanoid")
-	local npcHRP = getHRP(npc)
-
-	if enabled and npc and npc.Parent and npcHRP then
-		pcall(function()
-			Camera.CameraType = Enum.CameraType.Custom
-			Camera.CameraSubject = npcHum or npcHRP
-			if hum then
-				hum.PlatformStand = false
-			end
-			if npcHum then
-				npcHum.WalkSpeed = State.NpcSpeed
-			end
-		end)
-	else
-		State.ControlActive = false
-		pcall(function()
-			if hum then
-				hum.PlatformStand = false
-				Camera.CameraSubject = hum
-			end
-		end)
 	end
 end
 
@@ -667,7 +694,7 @@ SearchTab.TextSize = 9
 SearchTab.ZIndex = 106
 SearchTab.Parent = ModeRow
 roundCorner(SearchTab, 6)
-pixelStroke(SearchTab, Pal.GreyHalo, 1)
+makeStroke(SearchTab, Pal.GreyHalo, 1)
 
 local _, pickLbl = makeBtn(ColSelect, 2, "Tap NPC in World", Icons.pointer, Pal.GreyOutline, function()
 	State.Picking = not State.Picking
@@ -682,7 +709,7 @@ SearchInputWrap.Visible = false
 SearchInputWrap.ZIndex = 105
 SearchInputWrap.Parent = ColSelect
 roundCorner(SearchInputWrap, 7)
-pixelStroke(SearchInputWrap, Pal.GreyHalo, 1)
+makeStroke(SearchInputWrap, Pal.GreyHalo, 1)
 
 local SearchBox = Instance.new("TextBox")
 SearchBox.Size = UDim2.new(1, -8, 1, 0)
@@ -707,7 +734,7 @@ ResultsWrap.Visible = false
 ResultsWrap.ZIndex = 105
 ResultsWrap.Parent = ColSelect
 roundCorner(ResultsWrap, 7)
-pixelStroke(ResultsWrap, Pal.GreyHalo, 1)
+makeStroke(ResultsWrap, Pal.GreyHalo, 1)
 
 local ResultsScroll = Instance.new("ScrollingFrame")
 ResultsScroll.Size = UDim2.new(1, -4, 1, -4)
@@ -778,9 +805,9 @@ ClickTab.MouseButton1Click:Connect(function() setSelectMode("Click") end)
 SearchTab.MouseButton1Click:Connect(function() setSelectMode("Search") end)
 
 --// COLUMN 2: Selected NPC Abilities
-local _, _, syncControlUI = makeToggle(ColNPC, 1, "Control NPC", Icons.eye, Pal.Emerald,
+local _, _, paintControl = makeToggle(ColNPC, 1, "Control NPC", Icons.eye, Pal.Emerald,
 	function() return State.ControlActive end,
-	function(val) setControlMode(val) end
+	function(val) setControlState(val) end
 )
 
 makeBtn(ColNPC, 2, "Fling NPC (No TP)", Icons.zap, Pal.Redstone, function()
@@ -801,7 +828,7 @@ makeBtn(ColNPC, 4, "Jump NPC", Icons.arrowUp, Pal.Emerald, function()
 	end
 end)
 
-local _, _, syncSitUI = makeToggle(ColNPC, 5, "Sit NPC", Icons.user, Pal.Emerald,
+local _, _, paintSit = makeToggle(ColNPC, 5, "Sit NPC", Icons.user, Pal.Emerald,
 	function() return State.SitActive end,
 	function(val)
 		State.SitActive = val
@@ -818,7 +845,7 @@ SpeedFrame.BackgroundColor3 = Pal.Card
 SpeedFrame.ZIndex = 105
 SpeedFrame.Parent = ColNPC
 roundCorner(SpeedFrame, 7)
-pixelStroke(SpeedFrame, Pal.Emerald, 1)
+makeStroke(SpeedFrame, Pal.Emerald, 1)
 
 local SpeedInput = Instance.new("TextBox")
 SpeedInput.Size = UDim2.new(0.46, -4, 0, 18)
@@ -843,7 +870,7 @@ SpeedApplyBtn.TextSize = 9
 SpeedApplyBtn.ZIndex = 106
 SpeedApplyBtn.Parent = SpeedFrame
 roundCorner(SpeedApplyBtn, 5)
-pixelStroke(SpeedApplyBtn, Pal.Emerald, 1)
+makeStroke(SpeedApplyBtn, Pal.Emerald, 1)
 
 SpeedApplyBtn.MouseButton1Click:Connect(function()
 	local spd = tonumber(SpeedInput.Text)
@@ -855,12 +882,12 @@ SpeedApplyBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
-local _, _, syncAtkDmgUI = makeToggle(ColNPC, 7, "Atk On Damage", Icons.sword, Pal.Redstone,
+local _, _, paintAtkDmg = makeToggle(ColNPC, 7, "Atk On Damage", Icons.sword, Pal.Redstone,
 	function() return State.AttackOnDamage end,
 	function(val) State.AttackOnDamage = val end
 )
 
-local _, _, syncAuraAtkUI = makeToggle(ColNPC, 8, "Aura Attack", Icons.swords, Pal.Redstone,
+local _, _, paintAuraAtk = makeToggle(ColNPC, 8, "Aura Attack", Icons.swords, Pal.Redstone,
 	function() return State.AuraAttack end,
 	function(val) State.AuraAttack = val end
 )
@@ -873,7 +900,7 @@ RangeFrame.BackgroundColor3 = Pal.Card
 RangeFrame.ZIndex = 105
 RangeFrame.Parent = ColAura
 roundCorner(RangeFrame, 7)
-pixelStroke(RangeFrame, Pal.Amethyst, 1)
+makeStroke(RangeFrame, Pal.Amethyst, 1)
 
 local RangeLbl = Instance.new("TextLabel")
 RangeLbl.Size = UDim2.new(0.54, -4, 1, 0)
@@ -908,30 +935,29 @@ RangeBox.FocusLost:Connect(function()
 	end
 end)
 
-local _, _, syncAuraFlingUI = makeToggle(ColAura, 2, "Aura Fling", Icons.zap, Pal.Amethyst,
+local _, _, paintAuraFling = makeToggle(ColAura, 2, "Aura Fling", Icons.zap, Pal.Amethyst,
 	function() return State.AuraFling end,
 	function(val) State.AuraFling = val end
 )
 
-local _, _, syncAuraKillUI = makeToggle(ColAura, 3, "Aura Kill", Icons.skull, Pal.Amethyst,
+local _, _, paintAuraKill = makeToggle(ColAura, 3, "Aura Kill", Icons.skull, Pal.Amethyst,
 	function() return State.AuraKill end,
 	function(val) State.AuraKill = val end
 )
 
-local _, _, syncAuraJumpUI = makeToggle(ColAura, 4, "Aura Jump", Icons.arrowUp, Pal.Amethyst,
+local _, _, paintAuraJump = makeToggle(ColAura, 4, "Aura Jump", Icons.arrowUp, Pal.Amethyst,
 	function() return State.AuraJump end,
 	function(val) State.AuraJump = val end
 )
 
---// Sync & Reset
-local function syncAllToggles()
-	syncControlUI()
-	syncSitUI()
-	syncAtkDmgUI()
-	syncAuraAtkUI()
-	syncAuraFlingUI()
-	syncAuraKillUI()
-	syncAuraJumpUI()
+local function refreshAllToggleButtons()
+	paintControl()
+	paintSit()
+	paintAtkDmg()
+	paintAuraAtk()
+	paintAuraFling()
+	paintAuraKill()
+	paintAuraJump()
 end
 
 ResetBtn.MouseButton1Click:Connect(function()
@@ -941,9 +967,9 @@ ResetBtn.MouseButton1Click:Connect(function()
 	State.AuraAttack = false
 	State.AttackOnDamage = false
 	State.SitActive = false
-	setControlMode(false)
+	setControlState(false)
 	setSelectedNPC(nil)
-	syncAllToggles()
+	refreshAllToggleButtons()
 end)
 
 --// Open / Close Panel
@@ -1042,7 +1068,7 @@ local function hookCharacter(char)
 	State.LastHealth = hum.Health
 	hum.HealthChanged:Connect(function(hp)
 		if State.AttackOnDamage and State.LastHealth and hp < State.LastHealth then
-			attackNearestEntity()
+			performAttackNearest()
 		end
 		State.LastHealth = hp
 	end)
@@ -1056,12 +1082,18 @@ LocalPlayer.CharacterAdded:Connect(hookCharacter)
 --// Main Runtime Loop
 local auraTick = 0
 RunService.Heartbeat:Connect(function(dt)
-	-- Keep grey halo synced with target existence
-	if State.SelectedNPC and not State.SelectedNPC.Parent then
-		setSelectedNPC(nil)
+	-- 1. Keep Grey Halo persistent on selected NPC
+	if State.SelectedNPC then
+		if State.SelectedNPC.Parent then
+			syncGreyHighlight()
+		else
+			setSelectedNPC(nil)
+		end
+	elseif GreyHighlight.Enabled then
+		GreyHighlight.Enabled = false
 	end
 
-	-- Control Mode: Player stays under selected NPC + Camera follows NPC + NPC moves with player input
+	-- 2. Control Mode (Instant stop check)
 	if State.ControlActive then
 		local char = LocalPlayer.Character
 		local myHRP = char and getHRP(char)
@@ -1072,6 +1104,9 @@ RunService.Heartbeat:Connect(function(dt)
 
 		if myHRP and myHum and npc and npc.Parent and npcHRP then
 			pcall(function()
+				if Camera.CameraSubject ~= (npcHum or npcHRP) then
+					Camera.CameraSubject = npcHum or npcHRP
+				end
 				myHRP.CFrame = npcHRP.CFrame * CFrame.new(0, -5.5, 0)
 				myHRP.AssemblyLinearVelocity = Vector3.zero
 
@@ -1088,12 +1123,12 @@ RunService.Heartbeat:Connect(function(dt)
 				end
 			end)
 		else
-			setControlMode(false)
-			syncControlUI()
+			setControlState(false)
+			paintControl()
 		end
 	end
 
-	-- Aura Magic & Aura Attack (~0.2s)
+	-- 3. Aura Magic & Aura Attack (~0.2s)
 	auraTick += dt
 	if auraTick >= 0.2 then
 		auraTick = 0
@@ -1101,7 +1136,7 @@ RunService.Heartbeat:Connect(function(dt)
 		local myHRP = char and getHRP(char)
 		if myHRP then
 			if State.AuraAttack then
-				attackNearestEntity()
+				performAttackNearest()
 			end
 
 			if State.AuraFling or State.AuraKill or State.AuraJump then
@@ -1117,5 +1152,3 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 end)
-
-syncAllToggles()

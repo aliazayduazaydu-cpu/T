@@ -1,0 +1,1121 @@
+--// ALAWI NPC CONTROL PANEL V5
+--// Grey Aura Highlight on Selected NPC + Rounded Modern UI + Clear Minecraft Theme
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+--// Safe GUI Parent
+local function resolveGuiParent()
+	local ok = pcall(function()
+		local test = Instance.new("Folder")
+		test.Name = "_AlawiV5Probe"
+		test.Parent = CoreGui
+		test:Destroy()
+	end)
+	if ok then return CoreGui end
+	return LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 10)
+end
+
+local GuiParent = resolveGuiParent()
+if not GuiParent then return end
+
+local oldGui = GuiParent:FindFirstChild("AlawiNPCControl_V5")
+if oldGui then oldGui:Destroy() end
+
+local oldHighlight = workspace:FindFirstChild("Alawi_SelectedNPC_GreyAura")
+if oldHighlight then oldHighlight:Destroy() end
+
+--// Icons from Icons.txt
+local Icons = {
+	bot = "rbxassetid://10709782230",
+	pointer = "rbxassetid://10734929723",
+	search = "rbxassetid://10734943674",
+	zap = "rbxassetid://10723425852",
+	swords = "rbxassetid://10734975692",
+	sword = "rbxassetid://10734975486",
+	skull = "rbxassetid://10734962068",
+	eye = "rbxassetid://10723346959",
+	arrowUp = "rbxassetid://10709768939",
+	gauge = "rbxassetid://10723395708",
+	sliders = "rbxassetid://10734963400",
+	x = "rbxassetid://10747384394",
+	target = "rbxassetid://10734977012",
+	user = "rbxassetid://10747373176",
+}
+
+--// State
+local State = {
+	Open = true,
+	SelectMode = "Click", -- "Click" | "Search"
+	Picking = false,
+	SelectedNPC = nil,
+
+	ControlActive = false,
+	SitActive = false,
+	NpcSpeed = 26,
+	AttackOnDamage = false,
+	AuraAttack = false,
+
+	AuraRange = 35,
+	AuraFling = false,
+	AuraKill = false,
+	AuraJump = false,
+
+	LastHealth = nil,
+	FlingStamp = {},
+}
+
+--// Modern Rounded + Minecraft Block Palette
+local Pal = {
+	Void = Color3.fromRGB(13, 15, 20),
+	Panel = Color3.fromRGB(22, 25, 33),
+	Card = Color3.fromRGB(32, 36, 48),
+	CardActive = Color3.fromRGB(43, 49, 66),
+	HeaderBg = Color3.fromRGB(10, 12, 16),
+
+	-- Grey Halo / Iron Accent
+	GreyHalo = Color3.fromRGB(165, 172, 184),
+	GreyOutline = Color3.fromRGB(210, 216, 226),
+
+	-- Minecraft Block Accents
+	Redstone = Color3.fromRGB(224, 48, 62),
+	RedstoneDark = Color3.fromRGB(130, 20, 30),
+	Emerald = Color3.fromRGB(46, 204, 113),
+	EmeraldDark = Color3.fromRGB(22, 115, 60),
+	Amethyst = Color3.fromRGB(168, 85, 247),
+	Lapis = Color3.fromRGB(59, 130, 246),
+	LapisDark = Color3.fromRGB(28, 70, 150),
+	Gold = Color3.fromRGB(250, 204, 21),
+
+	Text = Color3.fromRGB(248, 250, 252),
+	SubText = Color3.fromRGB(156, 163, 175),
+}
+
+local function roundCorner(obj, radius)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius or 8)
+	c.Parent = obj
+	return c
+end
+
+local function pixelStroke(obj, color, thickness)
+	local s = Instance.new("UIStroke")
+	s.Color = color or Pal.GreyHalo
+	s.Thickness = thickness or 2
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = obj
+	return s
+end
+
+local function clampToggleToScreen(btn, posVec)
+	local vp = Camera.ViewportSize
+	local w = btn.AbsoluteSize.X > 0 and btn.AbsoluteSize.X or 50
+	local h = btn.AbsoluteSize.Y > 0 and btn.AbsoluteSize.Y or 50
+	local x = math.clamp(posVec.X, 6, math.max(6, vp.X - w - 6))
+	local y = math.clamp(posVec.Y, 6, math.max(6, vp.Y - h - 6))
+	return UDim2.fromOffset(x, y)
+end
+
+--// Grey Aura Highlight around Selected NPC
+local SelectedHighlight = Instance.new("Highlight")
+SelectedHighlight.Name = "Alawi_SelectedNPC_GreyAura"
+SelectedHighlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+SelectedHighlight.FillColor = Pal.GreyHalo
+SelectedHighlight.FillTransparency = 0.52
+SelectedHighlight.OutlineColor = Pal.GreyOutline
+SelectedHighlight.OutlineTransparency = 0.05
+SelectedHighlight.Enabled = false
+SelectedHighlight.Parent = workspace
+
+local function updateSelectedHighlight(npcModel)
+	if npcModel and npcModel.Parent then
+		SelectedHighlight.Adornee = npcModel
+		SelectedHighlight.Enabled = true
+	else
+		SelectedHighlight.Adornee = nil
+		SelectedHighlight.Enabled = false
+	end
+end
+
+--// ScreenGui
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "AlawiNPCControl_V5"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.DisplayOrder = 999999
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = GuiParent
+
+--// Independent Floating Toggle Button (Above all panels, drag vs tap separated)
+local ToggleBtn = Instance.new("ImageButton")
+ToggleBtn.Name = "FloatingToggle"
+ToggleBtn.Size = UDim2.fromOffset(50, 50)
+ToggleBtn.Position = UDim2.fromOffset(14, 108)
+ToggleBtn.BackgroundColor3 = Pal.Panel
+ToggleBtn.Image = Icons.bot
+ToggleBtn.ImageColor3 = Pal.GreyOutline
+ToggleBtn.ScaleType = Enum.ScaleType.Fit
+ToggleBtn.ZIndex = 600
+ToggleBtn.Parent = ScreenGui
+roundCorner(ToggleBtn, 12)
+pixelStroke(ToggleBtn, Pal.GreyHalo, 2)
+
+local tPad = Instance.new("UIPadding")
+tPad.PaddingTop = UDim.new(0, 8)
+tPad.PaddingBottom = UDim.new(0, 8)
+tPad.PaddingLeft = UDim.new(0, 8)
+tPad.PaddingRight = UDim.new(0, 8)
+tPad.Parent = ToggleBtn
+
+--// Main Horizontal Panel (Rounded Modern + Minecraft Block Borders)
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "HorizontalPanel_V5"
+MainFrame.Size = UDim2.fromOffset(572, 252)
+MainFrame.Position = UDim2.fromOffset(74, 62)
+MainFrame.BackgroundColor3 = Pal.Void
+MainFrame.BorderSizePixel = 0
+MainFrame.ZIndex = 100
+MainFrame.Parent = ScreenGui
+roundCorner(MainFrame, 14)
+pixelStroke(MainFrame, Pal.GreyHalo, 2)
+
+-- Header Bar
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 36)
+Header.BackgroundColor3 = Pal.HeaderBg
+Header.BorderSizePixel = 0
+Header.ZIndex = 102
+Header.Parent = MainFrame
+roundCorner(Header, 12)
+
+-- Minecraft multi-block accent bar inside header bottom
+local BlockBar = Instance.new("Frame")
+BlockBar.Size = UDim2.new(1, -16, 0, 3)
+BlockBar.Position = UDim2.new(0, 8, 1, -4)
+BlockBar.BackgroundTransparency = 1
+BlockBar.ZIndex = 103
+BlockBar.Parent = Header
+
+local b1 = Instance.new("Frame")
+b1.Size = UDim2.new(0.25, -1, 1, 0)
+b1.Position = UDim2.fromScale(0, 0)
+b1.BackgroundColor3 = Pal.GreyHalo
+b1.BorderSizePixel = 0
+b1.Parent = BlockBar
+
+local b2 = Instance.new("Frame")
+b2.Size = UDim2.new(0.25, -1, 1, 0)
+b2.Position = UDim2.fromScale(0.25, 0)
+b2.BackgroundColor3 = Pal.Emerald
+b2.BorderSizePixel = 0
+b2.Parent = BlockBar
+
+local b3 = Instance.new("Frame")
+b3.Size = UDim2.new(0.25, -1, 1, 0)
+b3.Position = UDim2.fromScale(0.50, 0)
+b3.BackgroundColor3 = Pal.Amethyst
+b3.BorderSizePixel = 0
+b3.Parent = BlockBar
+
+local b4 = Instance.new("Frame")
+b4.Size = UDim2.new(0.25, 0, 1, 0)
+b4.Position = UDim2.fromScale(0.75, 0)
+b4.BackgroundColor3 = Pal.Redstone
+b4.BorderSizePixel = 0
+b4.Parent = BlockBar
+
+local HIcon = Instance.new("ImageLabel")
+HIcon.Size = UDim2.fromOffset(16, 16)
+HIcon.Position = UDim2.fromOffset(10, 8)
+HIcon.BackgroundTransparency = 1
+HIcon.Image = Icons.swords
+HIcon.ImageColor3 = Pal.Gold
+HIcon.ZIndex = 103
+HIcon.Parent = Header
+
+local HTitle = Instance.new("TextLabel")
+HTitle.Size = UDim2.new(0.35, 0, 1, -4)
+HTitle.Position = UDim2.fromOffset(30, 0)
+HTitle.BackgroundTransparency = 1
+HTitle.Text = "NPC CRAFT // ALAWI"
+HTitle.TextColor3 = Pal.Text
+HTitle.TextXAlignment = Enum.TextXAlignment.Left
+HTitle.Font = Enum.Font.Arcade
+HTitle.TextSize = 12
+HTitle.ZIndex = 103
+HTitle.Parent = Header
+
+local TargetPill = Instance.new("Frame")
+TargetPill.Size = UDim2.new(0.36, 0, 0, 22)
+TargetPill.Position = UDim2.new(0.45, 0, 0.5, -12)
+TargetPill.BackgroundColor3 = Pal.Panel
+TargetPill.BorderSizePixel = 0
+TargetPill.ZIndex = 103
+TargetPill.Parent = Header
+roundCorner(TargetPill, 7)
+pixelStroke(TargetPill, Pal.GreyHalo, 1)
+
+local TargetIc = Instance.new("ImageLabel")
+TargetIc.Size = UDim2.fromOffset(12, 12)
+TargetIc.Position = UDim2.fromOffset(6, 5)
+TargetIc.BackgroundTransparency = 1
+TargetIc.Image = Icons.target
+TargetIc.ImageColor3 = Pal.GreyOutline
+TargetIc.ZIndex = 104
+TargetIc.Parent = TargetPill
+
+local TargetLbl = Instance.new("TextLabel")
+TargetLbl.Size = UDim2.new(1, -22, 1, 0)
+TargetLbl.Position = UDim2.fromOffset(21, 0)
+TargetLbl.BackgroundTransparency = 1
+TargetLbl.Text = "Target: None"
+TargetLbl.TextColor3 = Pal.SubText
+TargetLbl.TextXAlignment = Enum.TextXAlignment.Left
+TargetLbl.Font = Enum.Font.Code
+TargetLbl.TextSize = 10
+TargetLbl.TextTruncate = Enum.TextTruncate.AtEnd
+TargetLbl.ZIndex = 104
+TargetLbl.Parent = TargetPill
+
+local ResetBtn = Instance.new("TextButton")
+ResetBtn.Size = UDim2.fromOffset(52, 22)
+ResetBtn.Position = UDim2.new(1, -82, 0.5, -12)
+ResetBtn.BackgroundColor3 = Pal.LapisDark
+ResetBtn.Text = "RESET"
+ResetBtn.TextColor3 = Pal.Text
+ResetBtn.Font = Enum.Font.Arcade
+ResetBtn.TextSize = 9
+ResetBtn.ZIndex = 103
+ResetBtn.Parent = Header
+roundCorner(ResetBtn, 6)
+pixelStroke(ResetBtn, Pal.Lapis, 1)
+
+local CloseBtn = Instance.new("ImageButton")
+CloseBtn.Size = UDim2.fromOffset(22, 22)
+CloseBtn.Position = UDim2.new(1, -26, 0.5, -12)
+CloseBtn.BackgroundColor3 = Pal.Redstone
+CloseBtn.Image = Icons.x
+CloseBtn.ImageColor3 = Pal.Text
+CloseBtn.ZIndex = 103
+CloseBtn.Parent = Header
+roundCorner(CloseBtn, 6)
+pixelStroke(CloseBtn, Pal.RedstoneDark, 1)
+
+--// Horizontal 3-Column Body
+local Body = Instance.new("Frame")
+Body.Size = UDim2.new(1, -12, 1, -44)
+Body.Position = UDim2.fromOffset(6, 40)
+Body.BackgroundTransparency = 1
+Body.ZIndex = 102
+Body.Parent = MainFrame
+
+local ColLayout = Instance.new("UIListLayout")
+ColLayout.FillDirection = Enum.FillDirection.Horizontal
+ColLayout.Padding = UDim.new(0, 6)
+ColLayout.SortOrder = Enum.SortOrder.LayoutOrder
+ColLayout.Parent = Body
+
+local function makeColumn(order, widthScale, accentColor, titleText, iconId)
+	local col = Instance.new("Frame")
+	col.LayoutOrder = order
+	col.Size = UDim2.new(widthScale, -4, 1, 0)
+	col.BackgroundColor3 = Pal.Panel
+	col.BorderSizePixel = 0
+	col.ZIndex = 103
+	col.Parent = Body
+	roundCorner(col, 10)
+	pixelStroke(col, accentColor, 2)
+
+	local banner = Instance.new("Frame")
+	banner.Size = UDim2.new(1, -8, 0, 22)
+	banner.Position = UDim2.fromOffset(4, 4)
+	banner.BackgroundColor3 = accentColor
+	banner.BorderSizePixel = 0
+	banner.ZIndex = 104
+	banner.Parent = col
+	roundCorner(banner, 6)
+
+	local ic = Instance.new("ImageLabel")
+	ic.Size = UDim2.fromOffset(12, 12)
+	ic.Position = UDim2.fromOffset(6, 5)
+	ic.BackgroundTransparency = 1
+	ic.Image = iconId
+	ic.ImageColor3 = Pal.Void
+	ic.ZIndex = 105
+	ic.Parent = banner
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -22, 1, 0)
+	lbl.Position = UDim2.fromOffset(21, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = titleText
+	lbl.TextColor3 = Pal.Void
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Font = Enum.Font.Arcade
+	lbl.TextSize = 9
+	lbl.ZIndex = 105
+	lbl.Parent = banner
+
+	local sc = Instance.new("ScrollingFrame")
+	sc.Size = UDim2.new(1, -8, 1, -30)
+	sc.Position = UDim2.fromOffset(4, 28)
+	sc.BackgroundTransparency = 1
+	sc.ScrollBarThickness = 3
+	sc.ScrollBarImageColor3 = accentColor
+	sc.CanvasSize = UDim2.new(0, 0, 0, 0)
+	sc.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	sc.ZIndex = 104
+	sc.Parent = col
+
+	local list = Instance.new("UIListLayout")
+	list.Padding = UDim.new(0, 4)
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = sc
+
+	return col, sc
+end
+
+local _, ColSelect = makeColumn(1, 0.28, Pal.GreyHalo, "SELECT NPC", Icons.pointer)
+local _, ColNPC = makeColumn(2, 0.38, Pal.Emerald, "NPC POWERS", Icons.swords)
+local _, ColAura = makeColumn(3, 0.34, Pal.Amethyst, "AURA MAGIC", Icons.sliders)
+
+local function makeBtn(parentScroll, order, text, iconId, accent, onClick)
+	local b = Instance.new("TextButton")
+	b.LayoutOrder = order
+	b.Size = UDim2.new(1, 0, 0, 26)
+	b.BackgroundColor3 = Pal.Card
+	b.Text = ""
+	b.ZIndex = 105
+	b.Parent = parentScroll
+	roundCorner(b, 7)
+	pixelStroke(b, accent, 1)
+
+	local ic = Instance.new("ImageLabel")
+	ic.Size = UDim2.fromOffset(13, 13)
+	ic.Position = UDim2.fromOffset(6, 6)
+	ic.BackgroundTransparency = 1
+	ic.Image = iconId
+	ic.ImageColor3 = accent
+	ic.ZIndex = 106
+	ic.Parent = b
+
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.new(1, -24, 1, 0)
+	t.Position = UDim2.fromOffset(22, 0)
+	t.BackgroundTransparency = 1
+	t.Text = text
+	t.TextColor3 = Pal.Text
+	t.TextXAlignment = Enum.TextXAlignment.Left
+	t.Font = Enum.Font.Code
+	t.TextSize = 10
+	t.TextTruncate = Enum.TextTruncate.AtEnd
+	t.ZIndex = 106
+	t.Parent = b
+
+	b.MouseButton1Click:Connect(onClick)
+	return b, t
+end
+
+local function makeToggle(parentScroll, order, text, iconId, accent, getter, setter)
+	local b, t = makeBtn(parentScroll, order, text, iconId, accent, function()
+		setter(not getter())
+	end)
+
+	local tag = Instance.new("TextLabel")
+	tag.Size = UDim2.fromOffset(32, 16)
+	tag.Position = UDim2.new(1, -36, 0.5, -8)
+	tag.BackgroundColor3 = Pal.HeaderBg
+	tag.Text = "OFF"
+	tag.TextColor3 = Pal.SubText
+	tag.Font = Enum.Font.Arcade
+	tag.TextSize = 8
+	tag.ZIndex = 107
+	tag.Parent = b
+	roundCorner(tag, 5)
+
+	local function refresh()
+		local active = getter()
+		tag.Text = active and "ON" or "OFF"
+		tag.TextColor3 = active and Pal.Gold or Pal.SubText
+		b.BackgroundColor3 = active and Pal.CardActive or Pal.Card
+		pixelStroke(b, active and Pal.Gold or accent, 1)
+	end
+
+	return b, t, refresh
+end
+
+--// NPC & Character Helpers
+local function getHRP(model)
+	if not model or not model:IsA("Model") then return nil end
+	return model:FindFirstChild("HumanoidRootPart")
+		or model:FindFirstChild("Torso")
+		or model:FindFirstChild("UpperTorso")
+		or model.PrimaryPart
+end
+
+local function isNPC(model)
+	if not model or not model:IsA("Model") then return false end
+	if Players:GetPlayerFromCharacter(model) then return false end
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	local hrp = getHRP(model)
+	return hum ~= nil and hrp ~= nil
+end
+
+local function listNPCs()
+	local out = {}
+	for _, d in ipairs(workspace:GetDescendants()) do
+		if isNPC(d) then
+			table.insert(out, d)
+		end
+	end
+	return out
+end
+
+local function setSelectedNPC(model)
+	State.SelectedNPC = model
+	updateSelectedHighlight(model)
+	if model then
+		TargetLbl.Text = "Target: " .. model.Name
+		TargetLbl.TextColor3 = Pal.GreyOutline
+	else
+		TargetLbl.Text = "Target: None"
+		TargetLbl.TextColor3 = Pal.SubText
+	end
+end
+
+--// Non-Teleport Fling: Flings target WITHOUT moving player to target
+local function flingWithoutTouch(targetModel)
+	if not targetModel or not targetModel.Parent then return end
+	local now = os.clock()
+	if State.FlingStamp[targetModel] and (now - State.FlingStamp[targetModel]) < 0.22 then
+		return
+	end
+	State.FlingStamp[targetModel] = now
+
+	pcall(function()
+		for _, part in ipairs(targetModel:GetDescendants()) do
+			if part:IsA("BasePart") and not part.Anchored then
+				part.AssemblyLinearVelocity = Vector3.new(
+					math.random(-240, 240),
+					math.random(200, 340),
+					math.random(-240, 240)
+				)
+				part.AssemblyAngularVelocity = Vector3.new(110, 160, 110)
+				part:ApplyImpulse(Vector3.new(0, part.AssemblyMass * 280, 0))
+			end
+		end
+	end)
+end
+
+local function killNPC(targetModel)
+	if not targetModel or not targetModel.Parent then return end
+	local hum = targetModel:FindFirstChildOfClass("Humanoid")
+	local hrp = getHRP(targetModel)
+	pcall(function()
+		if hum then
+			hum.Health = 0
+			hum:ChangeState(Enum.HumanoidStateType.Dead)
+		end
+		if hrp and not hrp.Anchored then
+			hrp.AssemblyLinearVelocity = Vector3.new(0, -500, 0)
+		end
+	end)
+end
+
+local function jumpNPC(targetModel)
+	local hum = targetModel and targetModel:FindFirstChildOfClass("Humanoid")
+	if hum then
+		pcall(function()
+			hum.Jump = true
+			hum:ChangeState(Enum.HumanoidStateType.Jumping)
+		end)
+	end
+end
+
+local function sitNPC(targetModel, sitVal)
+	local hum = targetModel and targetModel:FindFirstChildOfClass("Humanoid")
+	if hum then
+		pcall(function()
+			hum.Sit = sitVal
+		end)
+	end
+end
+
+local function speedNPC(targetModel, spd)
+	local hum = targetModel and targetModel:FindFirstChildOfClass("Humanoid")
+	if hum then
+		pcall(function()
+			hum.WalkSpeed = spd
+		end)
+	end
+end
+
+local function getNearestTarget(fromPos, maxDist, includePlayers)
+	local best, bestD = nil, maxDist or math.huge
+	for _, npc in ipairs(listNPCs()) do
+		local hum = npc:FindFirstChildOfClass("Humanoid")
+		local hrp = getHRP(npc)
+		if hum and hum.Health > 0 and hrp then
+			local d = (hrp.Position - fromPos).Magnitude
+			if d < bestD then
+				bestD = d
+				best = npc
+			end
+		end
+	end
+	if includePlayers then
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= LocalPlayer and plr.Character then
+				local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+				local hrp = getHRP(plr.Character)
+				if hum and hum.Health > 0 and hrp then
+					local d = (hrp.Position - fromPos).Magnitude
+					if d < bestD then
+						bestD = d
+						best = plr.Character
+					end
+				end
+			end
+		end
+	end
+	return best
+end
+
+local function attackNearestEntity()
+	local char = LocalPlayer.Character
+	local myHRP = char and getHRP(char)
+	local myHum = char and char:FindFirstChildOfClass("Humanoid")
+	if not myHRP or not myHum then return end
+
+	local target = getNearestTarget(myHRP.Position, 260, true)
+	if target then
+		local tHRP = getHRP(target)
+		if tHRP then
+			pcall(function()
+				myHum:MoveTo(tHRP.Position)
+			end)
+			if (tHRP.Position - myHRP.Position).Magnitude <= 8 then
+				flingWithoutTouch(target)
+			end
+		end
+	end
+end
+
+local function setControlMode(enabled)
+	State.ControlActive = enabled
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local npc = State.SelectedNPC
+	local npcHum = npc and npc:FindFirstChildOfClass("Humanoid")
+	local npcHRP = getHRP(npc)
+
+	if enabled and npc and npc.Parent and npcHRP then
+		pcall(function()
+			Camera.CameraType = Enum.CameraType.Custom
+			Camera.CameraSubject = npcHum or npcHRP
+			if hum then
+				hum.PlatformStand = false
+			end
+			if npcHum then
+				npcHum.WalkSpeed = State.NpcSpeed
+			end
+		end)
+	else
+		State.ControlActive = false
+		pcall(function()
+			if hum then
+				hum.PlatformStand = false
+				Camera.CameraSubject = hum
+			end
+		end)
+	end
+end
+
+--// COLUMN 1: Selection (Click Mode + Search Mode)
+local ModeRow = Instance.new("Frame")
+ModeRow.LayoutOrder = 1
+ModeRow.Size = UDim2.new(1, 0, 0, 24)
+ModeRow.BackgroundTransparency = 1
+ModeRow.ZIndex = 105
+ModeRow.Parent = ColSelect
+
+local ClickTab = Instance.new("TextButton")
+ClickTab.Size = UDim2.new(0.49, 0, 1, 0)
+ClickTab.Position = UDim2.fromScale(0, 0)
+ClickTab.BackgroundColor3 = Pal.GreyHalo
+ClickTab.Text = "CLICK"
+ClickTab.TextColor3 = Pal.Void
+ClickTab.Font = Enum.Font.Arcade
+ClickTab.TextSize = 9
+ClickTab.ZIndex = 106
+ClickTab.Parent = ModeRow
+roundCorner(ClickTab, 6)
+
+local SearchTab = Instance.new("TextButton")
+SearchTab.Size = UDim2.new(0.49, 0, 1, 0)
+SearchTab.Position = UDim2.fromScale(0.51, 0)
+SearchTab.BackgroundColor3 = Pal.Card
+SearchTab.Text = "SEARCH"
+SearchTab.TextColor3 = Pal.SubText
+SearchTab.Font = Enum.Font.Arcade
+SearchTab.TextSize = 9
+SearchTab.ZIndex = 106
+SearchTab.Parent = ModeRow
+roundCorner(SearchTab, 6)
+pixelStroke(SearchTab, Pal.GreyHalo, 1)
+
+local _, pickLbl = makeBtn(ColSelect, 2, "Tap NPC in World", Icons.pointer, Pal.GreyOutline, function()
+	State.Picking = not State.Picking
+	pickLbl.Text = State.Picking and "[ACTIVE] Tap NPC..." or "Tap NPC in World"
+end)
+
+local SearchInputWrap = Instance.new("Frame")
+SearchInputWrap.LayoutOrder = 3
+SearchInputWrap.Size = UDim2.new(1, 0, 0, 24)
+SearchInputWrap.BackgroundColor3 = Pal.Card
+SearchInputWrap.Visible = false
+SearchInputWrap.ZIndex = 105
+SearchInputWrap.Parent = ColSelect
+roundCorner(SearchInputWrap, 7)
+pixelStroke(SearchInputWrap, Pal.GreyHalo, 1)
+
+local SearchBox = Instance.new("TextBox")
+SearchBox.Size = UDim2.new(1, -8, 1, 0)
+SearchBox.Position = UDim2.fromOffset(4, 0)
+SearchBox.BackgroundTransparency = 1
+SearchBox.PlaceholderText = "Search NPC..."
+SearchBox.PlaceholderColor3 = Pal.SubText
+SearchBox.Text = ""
+SearchBox.TextColor3 = Pal.Text
+SearchBox.TextXAlignment = Enum.TextXAlignment.Left
+SearchBox.Font = Enum.Font.Code
+SearchBox.TextSize = 10
+SearchBox.ClearTextOnFocus = false
+SearchBox.ZIndex = 106
+SearchBox.Parent = SearchInputWrap
+
+local ResultsWrap = Instance.new("Frame")
+ResultsWrap.LayoutOrder = 4
+ResultsWrap.Size = UDim2.new(1, 0, 0, 96)
+ResultsWrap.BackgroundColor3 = Pal.HeaderBg
+ResultsWrap.Visible = false
+ResultsWrap.ZIndex = 105
+ResultsWrap.Parent = ColSelect
+roundCorner(ResultsWrap, 7)
+pixelStroke(ResultsWrap, Pal.GreyHalo, 1)
+
+local ResultsScroll = Instance.new("ScrollingFrame")
+ResultsScroll.Size = UDim2.new(1, -4, 1, -4)
+ResultsScroll.Position = UDim2.fromOffset(2, 2)
+ResultsScroll.BackgroundTransparency = 1
+ResultsScroll.ScrollBarThickness = 2
+ResultsScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+ResultsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+ResultsScroll.ZIndex = 106
+ResultsScroll.Parent = ResultsWrap
+
+local ResultsList = Instance.new("UIListLayout")
+ResultsList.Padding = UDim.new(0, 2)
+ResultsList.Parent = ResultsScroll
+
+local function rebuildSearchList()
+	for _, ch in ipairs(ResultsScroll:GetChildren()) do
+		if ch:IsA("TextButton") then ch:Destroy() end
+	end
+	local q = string.lower(SearchBox.Text)
+	for _, npc in ipairs(listNPCs()) do
+		if q == "" or string.find(string.lower(npc.Name), q, 1, true) then
+			local row = Instance.new("TextButton")
+			row.Size = UDim2.new(1, 0, 0, 20)
+			row.BackgroundColor3 = Pal.Card
+			row.Text = " " .. npc.Name
+			row.TextColor3 = Pal.Text
+			row.TextXAlignment = Enum.TextXAlignment.Left
+			row.Font = Enum.Font.Code
+			row.TextSize = 9
+			row.ZIndex = 107
+			row.Parent = ResultsScroll
+			roundCorner(row, 5)
+			row.MouseButton1Click:Connect(function()
+				setSelectedNPC(npc)
+			end)
+		end
+	end
+end
+
+SearchBox:GetPropertyChangedSignal("Text"):Connect(rebuildSearchList)
+
+local function setSelectMode(mode)
+	State.SelectMode = mode
+	if mode == "Click" then
+		ClickTab.BackgroundColor3 = Pal.GreyHalo
+		ClickTab.TextColor3 = Pal.Void
+		SearchTab.BackgroundColor3 = Pal.Card
+		SearchTab.TextColor3 = Pal.SubText
+		pickLbl.Parent.Visible = true
+		SearchInputWrap.Visible = false
+		ResultsWrap.Visible = false
+	else
+		State.Picking = false
+		pickLbl.Text = "Tap NPC in World"
+		SearchTab.BackgroundColor3 = Pal.GreyHalo
+		SearchTab.TextColor3 = Pal.Void
+		ClickTab.BackgroundColor3 = Pal.Card
+		ClickTab.TextColor3 = Pal.SubText
+		pickLbl.Parent.Visible = false
+		SearchInputWrap.Visible = true
+		ResultsWrap.Visible = true
+		rebuildSearchList()
+	end
+end
+
+ClickTab.MouseButton1Click:Connect(function() setSelectMode("Click") end)
+SearchTab.MouseButton1Click:Connect(function() setSelectMode("Search") end)
+
+--// COLUMN 2: Selected NPC Abilities
+local _, _, syncControlUI = makeToggle(ColNPC, 1, "Control NPC", Icons.eye, Pal.Emerald,
+	function() return State.ControlActive end,
+	function(val) setControlMode(val) end
+)
+
+makeBtn(ColNPC, 2, "Fling NPC (No TP)", Icons.zap, Pal.Redstone, function()
+	if State.SelectedNPC then
+		flingWithoutTouch(State.SelectedNPC)
+	end
+end)
+
+makeBtn(ColNPC, 3, "Kill NPC", Icons.skull, Pal.Redstone, function()
+	if State.SelectedNPC then
+		killNPC(State.SelectedNPC)
+	end
+end)
+
+makeBtn(ColNPC, 4, "Jump NPC", Icons.arrowUp, Pal.Emerald, function()
+	if State.SelectedNPC then
+		jumpNPC(State.SelectedNPC)
+	end
+end)
+
+local _, _, syncSitUI = makeToggle(ColNPC, 5, "Sit NPC", Icons.user, Pal.Emerald,
+	function() return State.SitActive end,
+	function(val)
+		State.SitActive = val
+		if State.SelectedNPC then
+			sitNPC(State.SelectedNPC, val)
+		end
+	end
+)
+
+local SpeedFrame = Instance.new("Frame")
+SpeedFrame.LayoutOrder = 6
+SpeedFrame.Size = UDim2.new(1, 0, 0, 26)
+SpeedFrame.BackgroundColor3 = Pal.Card
+SpeedFrame.ZIndex = 105
+SpeedFrame.Parent = ColNPC
+roundCorner(SpeedFrame, 7)
+pixelStroke(SpeedFrame, Pal.Emerald, 1)
+
+local SpeedInput = Instance.new("TextBox")
+SpeedInput.Size = UDim2.new(0.46, -4, 0, 18)
+SpeedInput.Position = UDim2.fromOffset(3, 4)
+SpeedInput.BackgroundColor3 = Pal.HeaderBg
+SpeedInput.Text = tostring(State.NpcSpeed)
+SpeedInput.TextColor3 = Pal.Gold
+SpeedInput.Font = Enum.Font.Code
+SpeedInput.TextSize = 10
+SpeedInput.ZIndex = 106
+SpeedInput.Parent = SpeedFrame
+roundCorner(SpeedInput, 5)
+
+local SpeedApplyBtn = Instance.new("TextButton")
+SpeedApplyBtn.Size = UDim2.new(0.51, -4, 0, 18)
+SpeedApplyBtn.Position = UDim2.new(0.48, 0, 0, 4)
+SpeedApplyBtn.BackgroundColor3 = Pal.EmeraldDark
+SpeedApplyBtn.Text = "SPEED"
+SpeedApplyBtn.TextColor3 = Pal.Text
+SpeedApplyBtn.Font = Enum.Font.Arcade
+SpeedApplyBtn.TextSize = 9
+SpeedApplyBtn.ZIndex = 106
+SpeedApplyBtn.Parent = SpeedFrame
+roundCorner(SpeedApplyBtn, 5)
+pixelStroke(SpeedApplyBtn, Pal.Emerald, 1)
+
+SpeedApplyBtn.MouseButton1Click:Connect(function()
+	local spd = tonumber(SpeedInput.Text)
+	if spd and spd > 0 then
+		State.NpcSpeed = spd
+		if State.SelectedNPC then
+			speedNPC(State.SelectedNPC, spd)
+		end
+	end
+end)
+
+local _, _, syncAtkDmgUI = makeToggle(ColNPC, 7, "Atk On Damage", Icons.sword, Pal.Redstone,
+	function() return State.AttackOnDamage end,
+	function(val) State.AttackOnDamage = val end
+)
+
+local _, _, syncAuraAtkUI = makeToggle(ColNPC, 8, "Aura Attack", Icons.swords, Pal.Redstone,
+	function() return State.AuraAttack end,
+	function(val) State.AuraAttack = val end
+)
+
+--// COLUMN 3: Aura Magic (No Selection Required + Adjustable Range)
+local RangeFrame = Instance.new("Frame")
+RangeFrame.LayoutOrder = 1
+RangeFrame.Size = UDim2.new(1, 0, 0, 26)
+RangeFrame.BackgroundColor3 = Pal.Card
+RangeFrame.ZIndex = 105
+RangeFrame.Parent = ColAura
+roundCorner(RangeFrame, 7)
+pixelStroke(RangeFrame, Pal.Amethyst, 1)
+
+local RangeLbl = Instance.new("TextLabel")
+RangeLbl.Size = UDim2.new(0.54, -4, 1, 0)
+RangeLbl.Position = UDim2.fromOffset(6, 0)
+RangeLbl.BackgroundTransparency = 1
+RangeLbl.Text = "Range:"
+RangeLbl.TextColor3 = Pal.Text
+RangeLbl.TextXAlignment = Enum.TextXAlignment.Left
+RangeLbl.Font = Enum.Font.Code
+RangeLbl.TextSize = 10
+RangeLbl.ZIndex = 106
+RangeLbl.Parent = RangeFrame
+
+local RangeBox = Instance.new("TextBox")
+RangeBox.Size = UDim2.new(0.43, -4, 0, 18)
+RangeBox.Position = UDim2.new(0.56, 0, 0, 4)
+RangeBox.BackgroundColor3 = Pal.HeaderBg
+RangeBox.Text = tostring(State.AuraRange)
+RangeBox.TextColor3 = Pal.Gold
+RangeBox.Font = Enum.Font.Code
+RangeBox.TextSize = 10
+RangeBox.ZIndex = 106
+RangeBox.Parent = RangeFrame
+roundCorner(RangeBox, 5)
+
+RangeBox.FocusLost:Connect(function()
+	local r = tonumber(RangeBox.Text)
+	if r and r >= 5 and r <= 300 then
+		State.AuraRange = r
+	else
+		RangeBox.Text = tostring(State.AuraRange)
+	end
+end)
+
+local _, _, syncAuraFlingUI = makeToggle(ColAura, 2, "Aura Fling", Icons.zap, Pal.Amethyst,
+	function() return State.AuraFling end,
+	function(val) State.AuraFling = val end
+)
+
+local _, _, syncAuraKillUI = makeToggle(ColAura, 3, "Aura Kill", Icons.skull, Pal.Amethyst,
+	function() return State.AuraKill end,
+	function(val) State.AuraKill = val end
+)
+
+local _, _, syncAuraJumpUI = makeToggle(ColAura, 4, "Aura Jump", Icons.arrowUp, Pal.Amethyst,
+	function() return State.AuraJump end,
+	function(val) State.AuraJump = val end
+)
+
+--// Sync & Reset
+local function syncAllToggles()
+	syncControlUI()
+	syncSitUI()
+	syncAtkDmgUI()
+	syncAuraAtkUI()
+	syncAuraFlingUI()
+	syncAuraKillUI()
+	syncAuraJumpUI()
+end
+
+ResetBtn.MouseButton1Click:Connect(function()
+	State.AuraFling = false
+	State.AuraKill = false
+	State.AuraJump = false
+	State.AuraAttack = false
+	State.AttackOnDamage = false
+	State.SitActive = false
+	setControlMode(false)
+	setSelectedNPC(nil)
+	syncAllToggles()
+end)
+
+--// Open / Close Panel
+local function setOpen(open)
+	State.Open = open
+	MainFrame.Visible = open
+end
+
+CloseBtn.MouseButton1Click:Connect(function()
+	setOpen(false)
+end)
+
+--// Drag vs Tap Separation + Corner Partial Containment
+local function bindDrag(target, handle, onTap, strictClamp)
+	local holding = false
+	local moved = false
+	local startPos = Vector2.zero
+	local startOffset = Vector2.zero
+
+	handle.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			holding = true
+			moved = false
+			startPos = Vector2.new(inp.Position.X, inp.Position.Y)
+			startOffset = Vector2.new(target.Position.X.Offset, target.Position.Y.Offset)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(inp)
+		if not holding then return end
+		if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
+			local delta = Vector2.new(inp.Position.X, inp.Position.Y) - startPos
+			if delta.Magnitude > 6 then
+				moved = true
+			end
+			local nextPos = startOffset + delta
+			if strictClamp then
+				target.Position = clampToggleToScreen(target, nextPos)
+			else
+				local vp = Camera.ViewportSize
+				local w = target.AbsoluteSize.X
+				local minX = -(w * 0.65)
+				local maxX = vp.X - (w * 0.35)
+				local minY = 4
+				local maxY = vp.Y - 40
+				target.Position = UDim2.fromOffset(
+					math.clamp(nextPos.X, minX, maxX),
+					math.clamp(nextPos.Y, minY, maxY)
+				)
+			end
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			if holding and not moved and onTap then
+				onTap()
+			end
+			holding = false
+		end
+	end)
+end
+
+bindDrag(ToggleBtn, ToggleBtn, function()
+	setOpen(not State.Open)
+end, true)
+
+bindDrag(MainFrame, Header, nil, false)
+
+--// Click / Tap NPC in World
+UserInputService.InputBegan:Connect(function(inp, gp)
+	if not State.Picking or gp then return end
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+		local ray = Camera:ViewportPointToRay(inp.Position.X, inp.Position.Y)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		if LocalPlayer.Character then
+			params.FilterDescendantsInstances = {LocalPlayer.Character}
+		end
+		local hit = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
+		if hit and hit.Instance then
+			local m = hit.Instance:FindFirstAncestorOfClass("Model")
+			if m and isNPC(m) then
+				setSelectedNPC(m)
+				State.Picking = false
+				pickLbl.Text = "Tap NPC in World"
+			end
+		end
+	end
+end)
+
+--// Damage Hook
+local function hookCharacter(char)
+	local hum = char:WaitForChild("Humanoid", 10)
+	if not hum then return end
+	State.LastHealth = hum.Health
+	hum.HealthChanged:Connect(function(hp)
+		if State.AttackOnDamage and State.LastHealth and hp < State.LastHealth then
+			attackNearestEntity()
+		end
+		State.LastHealth = hp
+	end)
+end
+
+if LocalPlayer.Character then
+	hookCharacter(LocalPlayer.Character)
+end
+LocalPlayer.CharacterAdded:Connect(hookCharacter)
+
+--// Main Runtime Loop
+local auraTick = 0
+RunService.Heartbeat:Connect(function(dt)
+	-- Keep grey halo synced with target existence
+	if State.SelectedNPC and not State.SelectedNPC.Parent then
+		setSelectedNPC(nil)
+	end
+
+	-- Control Mode: Player stays under selected NPC + Camera follows NPC + NPC moves with player input
+	if State.ControlActive then
+		local char = LocalPlayer.Character
+		local myHRP = char and getHRP(char)
+		local myHum = char and char:FindFirstChildOfClass("Humanoid")
+		local npc = State.SelectedNPC
+		local npcHRP = getHRP(npc)
+		local npcHum = npc and npc:FindFirstChildOfClass("Humanoid")
+
+		if myHRP and myHum and npc and npc.Parent and npcHRP then
+			pcall(function()
+				myHRP.CFrame = npcHRP.CFrame * CFrame.new(0, -5.5, 0)
+				myHRP.AssemblyLinearVelocity = Vector3.zero
+
+				local moveDir = myHum.MoveDirection
+				if moveDir.Magnitude > 0.05 then
+					if npcHum then
+						npcHum.WalkSpeed = State.NpcSpeed
+						npcHum:Move(moveDir, false)
+					end
+					if not npcHRP.Anchored then
+						local lookPos = npcHRP.Position + Vector3.new(moveDir.X, 0, moveDir.Z)
+						npcHRP.CFrame = CFrame.lookAt(npcHRP.Position, lookPos)
+					end
+				end
+			end)
+		else
+			setControlMode(false)
+			syncControlUI()
+		end
+	end
+
+	-- Aura Magic & Aura Attack (~0.2s)
+	auraTick += dt
+	if auraTick >= 0.2 then
+		auraTick = 0
+		local char = LocalPlayer.Character
+		local myHRP = char and getHRP(char)
+		if myHRP then
+			if State.AuraAttack then
+				attackNearestEntity()
+			end
+
+			if State.AuraFling or State.AuraKill or State.AuraJump then
+				for _, npc in ipairs(listNPCs()) do
+					local hrp = getHRP(npc)
+					if hrp and (hrp.Position - myHRP.Position).Magnitude <= State.AuraRange then
+						if State.AuraJump then jumpNPC(npc) end
+						if State.AuraKill then killNPC(npc) end
+						if State.AuraFling then flingWithoutTouch(npc) end
+					end
+				end
+			end
+		end
+	end
+end)
+
+syncAllToggles()

@@ -1,0 +1,337 @@
+-- ReplicatedStorage.IraqHopeLibrary
+local IraqHopeLibrary = {}
+IraqHopeLibrary.__index = IraqHopeLibrary
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+function IraqHopeLibrary.new(config)
+	config = config or {}
+
+	local self = setmetatable({}, IraqHopeLibrary)
+	self.Name = config.Name or "IraqHope"
+	self.Title = config.Title or ("⛏ " .. string.upper(self.Name))
+	self.NormalSpeed = config.NormalSpeed or 16
+	self.DefaultSpeed = config.DefaultSpeed or 40
+	self.FovLock = config.FovLock or 70
+	self.SprintKey = config.SprintKey or Enum.KeyCode.LeftControl
+
+	self.State = {
+		sprintEnabled = false,
+		customSpeed = self.DefaultSpeed,
+		minimized = false
+	}
+
+	self.Player = Players.LocalPlayer
+	self.PlayerGui = self.Player:WaitForChild("PlayerGui")
+	self.Camera = workspace.CurrentCamera
+	self._connections = {}
+
+	self:_buildUI()
+	self:_bindCoreEvents()
+
+	return self
+end
+
+function IraqHopeLibrary:_getHumanoid()
+	local char = self.Player.Character or self.Player.CharacterAdded:Wait()
+	return char:WaitForChild("Humanoid")
+end
+
+function IraqHopeLibrary:SetSpeed(speed)
+	local num = tonumber(speed)
+	if not num or num < 0 then return end
+	self.State.customSpeed = num
+	local humanoid = self:_getHumanoid()
+	humanoid.WalkSpeed = num
+	self.Camera.FieldOfView = self.FovLock
+	if self.SpeedBox then
+		self.SpeedBox.Text = tostring(num)
+	end
+end
+
+function IraqHopeLibrary:ToggleSprint()
+	self.State.sprintEnabled = not self.State.sprintEnabled
+	local humanoid = self:_getHumanoid()
+	humanoid.WalkSpeed = self.State.sprintEnabled and self.State.customSpeed or self.NormalSpeed
+	self.Camera.FieldOfView = self.FovLock
+	return self.State.sprintEnabled
+end
+
+function IraqHopeLibrary:_buildUI()
+	local guiName = self.Name .. "Panel"
+	if self.PlayerGui:FindFirstChild(guiName) then
+		self.PlayerGui[guiName]:Destroy()
+	end
+
+	local screenGui = Instance.new("ScreenGui")
+	screenGui.Name = guiName
+	screenGui.ResetOnSpawn = false
+	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	screenGui.Parent = self.PlayerGui
+	self.Gui = screenGui
+
+	-- ظل بلوكي بأسلوب ماين كرافت
+	local shadow = Instance.new("Frame")
+	shadow.Name = "BlockShadow"
+	shadow.Size = UDim2.fromOffset(320, 40)
+	shadow.Position = UDim2.new(0.5, -157, 0, 17)
+	shadow.BackgroundColor3 = Color3.fromRGB(10, 12, 14)
+	shadow.BackgroundTransparency = 0.35
+	shadow.BorderSizePixel = 0
+	shadow.Parent = screenGui
+	self.Shadow = shadow
+
+	-- الشريط الأفقي الصغير
+	local bar = Instance.new("Frame")
+	bar.Name = "MainBar"
+	bar.Size = UDim2.fromOffset(320, 40)
+	bar.Position = UDim2.new(0.5, -160, 0, 14)
+	bar.BackgroundColor3 = Color3.fromRGB(24, 27, 33)
+	bar.BorderSizePixel = 0
+	bar.Active = true
+	bar.Draggable = true
+	bar.Parent = screenGui
+	self.Bar = bar
+
+	-- حافة علوية عشبية (Grass Block Trim)
+	local grassTop = Instance.new("Frame")
+	grassTop.Name = "GrassTrim"
+	grassTop.Size = UDim2.new(1, 0, 0, 4)
+	grassTop.BackgroundColor3 = Color3.fromRGB(86, 176, 55)
+	grassTop.BorderSizePixel = 0
+	grassTop.Parent = bar
+
+	local outerStroke = Instance.new("UIStroke")
+	outerStroke.Color = Color3.fromRGB(78, 205, 196)
+	outerStroke.Thickness = 2
+	outerStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	outerStroke.Parent = bar
+
+	-- اسم المكتبة / الهوية
+	local brand = Instance.new("TextLabel")
+	brand.Name = "Brand"
+	brand.Size = UDim2.fromOffset(118, 36)
+	brand.Position = UDim2.fromOffset(8, 4)
+	brand.BackgroundTransparency = 1
+	brand.Font = Enum.Font.Arcade
+	brand.TextSize = 12
+	brand.TextXAlignment = Enum.TextXAlignment.Left
+	brand.TextColor3 = Color3.fromRGB(242, 248, 255)
+	brand.Text = self.Title
+	brand.Parent = bar
+	self.BrandLabel = brand
+
+	-- حاوية الأزرار
+	local container = Instance.new("Frame")
+	container.Name = "Actions"
+	container.Size = UDim2.new(1, -164, 1, -8)
+	container.Position = UDim2.fromOffset(126, 5)
+	container.BackgroundTransparency = 1
+	container.Parent = bar
+	self.Container = container
+
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.Padding = UDim.new(0, 6)
+	layout.Parent = container
+	self.Layout = layout
+
+	-- زر تصغير/تكبير
+	local toggleBtn = Instance.new("TextButton")
+	toggleBtn.Name = "ToggleBtn"
+	toggleBtn.Size = UDim2.fromOffset(26, 26)
+	toggleBtn.Position = UDim2.new(1, -33, 0.5, -13)
+	toggleBtn.BackgroundColor3 = Color3.fromRGB(35, 40, 50)
+	toggleBtn.BorderSizePixel = 0
+	toggleBtn.Font = Enum.Font.GothamBold
+	toggleBtn.TextSize = 13
+	toggleBtn.TextColor3 = Color3.fromRGB(242, 248, 255)
+	toggleBtn.Text = "—"
+	toggleBtn.Parent = bar
+
+	local toggleStroke = Instance.new("UIStroke")
+	toggleStroke.Color = Color3.fromRGB(13, 15, 19)
+	toggleStroke.Thickness = 1.5
+	toggleStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	toggleStroke.Parent = toggleBtn
+
+	local function syncShadow()
+		shadow.Position = UDim2.new(
+			bar.Position.X.Scale,
+			bar.Position.X.Offset + 3,
+			bar.Position.Y.Scale,
+			bar.Position.Y.Offset + 3
+		)
+		shadow.Size = bar.Size
+	end
+
+	bar:GetPropertyChangedSignal("Position"):Connect(syncShadow)
+	bar:GetPropertyChangedSignal("Size"):Connect(syncShadow)
+
+	toggleBtn.MouseButton1Click:Connect(function()
+		self.State.minimized = not self.State.minimized
+		container.Visible = not self.State.minimized
+		toggleBtn.Text = self.State.minimized and "+" or "—"
+		self:_resizeBar()
+	end)
+end
+
+function IraqHopeLibrary:_resizeBar()
+	if self.State.minimized then
+		TweenService:Create(self.Bar, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = UDim2.fromOffset(164, 40)
+		}):Play()
+		return
+	end
+
+	local contentWidth = self.Layout.AbsoluteContentSize.X
+	local totalWidth = math.max(220, 126 + contentWidth + 42)
+	TweenService:Create(self.Bar, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = UDim2.fromOffset(totalWidth, 40)
+	}):Play()
+end
+
+function IraqHopeLibrary:AddSpeedInput(placeholder)
+	local box = Instance.new("TextBox")
+	box.Name = "SpeedInput"
+	box.Size = UDim2.fromOffset(62, 30)
+	box.BackgroundColor3 = Color3.fromRGB(17, 20, 25)
+	box.BorderSizePixel = 0
+	box.ClearTextOnFocus = false
+	box.Font = Enum.Font.Arcade
+	box.TextSize = 12
+	box.TextColor3 = Color3.fromRGB(110, 231, 183)
+	box.PlaceholderText = placeholder or "SPD"
+	box.Text = tostring(self.State.customSpeed)
+	box.Parent = self.Container
+	self.SpeedBox = box
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(86, 176, 55)
+	stroke.Thickness = 1.5
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = box
+
+	box.FocusLost:Connect(function()
+		self:SetSpeed(box.Text)
+	end)
+
+	self:_resizeBar()
+	return box
+end
+
+function IraqHopeLibrary:AddButton(options)
+	options = options or {}
+	local text = options.Text or "BTN"
+	local accent = options.AccentColor or Color3.fromRGB(78, 205, 196)
+	local callback = options.Callback
+
+	local btn = Instance.new("TextButton")
+	btn.Name = options.Name or text
+	btn.Size = UDim2.fromOffset(74, 30)
+	btn.BackgroundColor3 = Color3.fromRGB(43, 48, 59)
+	btn.BorderSizePixel = 0
+	btn.AutoButtonColor = false
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 11
+	btn.TextColor3 = Color3.fromRGB(245, 248, 255)
+	btn.Text = text
+	btn.Parent = self.Container
+
+	local trim = Instance.new("Frame")
+	trim.Size = UDim2.new(1, 0, 0, 3)
+	trim.BackgroundColor3 = accent
+	trim.BorderSizePixel = 0
+	trim.Parent = btn
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(13, 15, 19)
+	stroke.Thickness = 1.5
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = btn
+
+	btn.MouseEnter:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.1), {
+			BackgroundColor3 = Color3.fromRGB(58, 65, 80)
+		}):Play()
+	end)
+
+	btn.MouseLeave:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.1), {
+			BackgroundColor3 = Color3.fromRGB(43, 48, 59)
+		}):Play()
+	end)
+
+	if callback then
+		btn.MouseButton1Click:Connect(function()
+			callback(btn, trim)
+		end)
+	end
+
+	self:_resizeBar()
+	return btn, trim
+end
+
+-- دالة Load لتحميل الإعدادات والأزرار دفعة واحدة مع اسم المكتبة
+function IraqHopeLibrary:Load(data)
+	data = data or {}
+
+	if data.Name then
+		self.Name = tostring(data.Name)
+		self.Gui.Name = self.Name .. "Panel"
+		self.BrandLabel.Text = data.Title or ("⛏ " .. string.upper(self.Name))
+	elseif data.Title then
+		self.BrandLabel.Text = tostring(data.Title)
+	end
+
+	if data.Speed then
+		self:SetSpeed(data.Speed)
+	end
+
+	if data.WithSpeedInput ~= false then
+		self:AddSpeedInput(data.SpeedPlaceholder or "SPD")
+	end
+
+	if type(data.Buttons) == "table" then
+		for _, btnConfig in ipairs(data.Buttons) do
+			self:AddButton(btnConfig)
+		end
+	end
+
+	if type(data.OnLoaded) == "function" then
+		data.OnLoaded(self)
+	end
+
+	return self
+end
+
+function IraqHopeLibrary:_bindCoreEvents()
+	table.insert(self._connections, UserInputService.InputBegan:Connect(function(input, gp)
+		if gp then return end
+		if input.KeyCode == self.SprintKey then
+			self:ToggleSprint()
+		end
+	end))
+
+	table.insert(self._connections, self.Player.CharacterAdded:Connect(function()
+		task.wait(0.2)
+		local humanoid = self:_getHumanoid()
+		humanoid.WalkSpeed = self.State.sprintEnabled and self.State.customSpeed or self.NormalSpeed
+		self.Camera.FieldOfView = self.FovLock
+	end))
+end
+
+function IraqHopeLibrary:Destroy()
+	for _, conn in ipairs(self._connections) do
+		conn:Disconnect()
+	end
+	if self.Gui then
+		self.Gui:Destroy()
+	end
+end
+
+return IraqHopeLibrary

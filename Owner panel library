@@ -1,12 +1,13 @@
-local Players = cloneref(game:GetService("Players"))
-local RunService = cloneref(game:GetService("RunService"))
-local UserInputService = cloneref(game:GetService("UserInputService"))
-local TweenService = cloneref(game:GetService("TweenService"))
-local CoreGui = cloneref(game:GetService("CoreGui"))
+-- =========================================================
+-- 1) مكتبة الواجهة والأنظمة (AlawiUI Library)
+-- =========================================================
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
 
 local LocalPlayer = Players.LocalPlayer
 
--- مكتبة الأيقونات المأخوذة من ملفك
 local Icons = {
 	["crown"] = "rbxassetid://10709818626",
 	["flame"] = "rbxassetid://10723376114",
@@ -15,7 +16,6 @@ local Icons = {
 	["crosshair"] = "rbxassetid://10709818534",
 	["swords"] = "rbxassetid://10734975692",
 	["sword"] = "rbxassetid://10734975486",
-	["skull"] = "rbxassetid://10734962068",
 	["rocket"] = "rbxassetid://10734934585",
 	["sparkles"] = "rbxassetid://10747830374",
 	["feather"] = "rbxassetid://10723354671",
@@ -25,7 +25,6 @@ local Icons = {
 	["locate"] = "rbxassetid://10723434557",
 	["trash"] = "rbxassetid://10747362393",
 	["eye"] = "rbxassetid://10723346959",
-	["shield"] = "rbxassetid://10734951847",
 	["shieldcheck"] = "rbxassetid://10734951367",
 	["box"] = "rbxassetid://10709782497",
 	["maximize"] = "rbxassetid://10734886735",
@@ -35,30 +34,29 @@ local Icons = {
 	["user"] = "rbxassetid://10747373176",
 	["users"] = "rbxassetid://10747373426",
 	["x"] = "rbxassetid://10747384394",
-	["check"] = "rbxassetid://10709790644",
 	["star"] = "rbxassetid://10734966248",
 	["gem"] = "rbxassetid://10723396000",
-}[span_2](start_span)[span_2](end_span)
+}
 
-local function GetIcon(name: string?): string
+local function GetIcon(name)
 	return (name and Icons[name]) or Icons.star
 end
 
-local function Round(inst: GuiObject, radiusPx: number)
+local function Round(inst, px)
 	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radiusPx)
+	c.CornerRadius = UDim.new(0, px)
 	c.Parent = inst
 	return c
 end
 
-local function PillRound(inst: GuiObject)
+local function Pill(inst)
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(1, 0)
 	c.Parent = inst
 	return c
 end
 
-local function Stroke(inst: GuiObject, color: Color3, thickness: number?)
+local function Stroke(inst, color, thickness)
 	local s = Instance.new("UIStroke")
 	s.Color = color
 	s.Thickness = thickness or 1.6
@@ -67,55 +65,65 @@ local function Stroke(inst: GuiObject, color: Color3, thickness: number?)
 	return s
 end
 
-local function GetParentGui()
-	local ok, res = pcall(function()
-		return gethui and gethui() or CoreGui
+local function GetGuiRoot()
+	local ok, hui = pcall(function()
+		return gethui and gethui() or nil
 	end)
-	return (ok and res) or LocalPlayer:WaitForChild("PlayerGui")
+	if ok and hui then
+		local canWrite = pcall(function()
+			local probe = Instance.new("Frame")
+			probe.Parent = hui
+			probe:Destroy()
+		end)
+		if canWrite then
+			return hui
+		end
+	end
+	return LocalPlayer:WaitForChild("PlayerGui")
 end
 
-local function Root(char: Model?): BasePart?
-	return char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+local function Root(char)
+	return char and char:FindFirstChild("HumanoidRootPart")
 end
 
-local function Hum(char: Model?): Humanoid?
+local function Hum(char)
 	return char and char:FindFirstChildOfClass("Humanoid")
 end
 
-local function Head(char: Model?): BasePart?
-	return char and char:FindFirstChild("Head") :: BasePart?
+local function Head(char)
+	return char and char:FindFirstChild("Head")
 end
 
-local function ClampToScreen(guiObject: GuiObject, screenGui: ScreenGui)
-	local pos = guiObject.AbsolutePosition
-	local size = guiObject.AbsoluteSize
-	local view = screenGui.AbsoluteSize
+local function ClampToScreen(obj, gui)
+	local pos = obj.AbsolutePosition
+	local size = obj.AbsoluteSize
+	local view = gui.AbsoluteSize
 	if view.X <= 0 or view.Y <= 0 then return end
 
 	local pad = 8
 	local maxX = math.max(pad, view.X - size.X - pad)
 	local maxY = math.max(pad, view.Y - size.Y - pad)
 
-	guiObject.Position = UDim2.fromOffset(
+	obj.Position = UDim2.fromOffset(
 		math.clamp(pos.X, pad, maxX),
 		math.clamp(pos.Y, pad, maxY)
 	)
 end
 
-local function MakeDraggable(handle: GuiObject, target: GuiObject, screenGui: ScreenGui)
+local function MakeDraggable(handle, target, gui)
 	local dragging = false
-	local startInput = Vector2.zero
-	local startPos = UDim2.new()
+	local startPosInput = Vector2.zero
+	local startTargetPos = UDim2.new()
 
 	handle.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
-			startInput = input.Position
-			startPos = target.Position
+			startPosInput = input.Position
+			startTargetPos = target.Position
 			input.Changed:Connect(function()
 				if input.UserInputState == Enum.UserInputState.End then
 					dragging = false
-					ClampToScreen(target, screenGui)
+					ClampToScreen(target, gui)
 				end
 			end)
 		end
@@ -123,19 +131,19 @@ local function MakeDraggable(handle: GuiObject, target: GuiObject, screenGui: Sc
 
 	UserInputService.InputChanged:Connect(function(input)
 		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-			local delta = input.Position - startInput
+			local delta = input.Position - startPosInput
 			target.Position = UDim2.new(
-				startPos.X.Scale,
-				startPos.X.Offset + delta.X,
-				startPos.Y.Scale,
-				startPos.Y.Offset + delta.Y
+				startTargetPos.X.Scale,
+				startTargetPos.X.Offset + delta.X,
+				startTargetPos.Y.Scale,
+				startTargetPos.Y.Offset + delta.Y
 			)
-			ClampToScreen(target, screenGui)
+			ClampToScreen(target, gui)
 		end
 	end)
 end
 
-local function Build3DPreview(viewport: ViewportFrame, player: Player?)
+local function Build3DPreview(viewport, player)
 	viewport:ClearAllChildren()
 	local cam = Instance.new("Camera")
 	cam.FieldOfView = 35
@@ -152,22 +160,22 @@ local function Build3DPreview(viewport: ViewportFrame, player: Player?)
 	end)
 	if not ok or not clone then return end
 
-	for _, obj in ipairs(clone:GetDescendants()) do
-		if obj:IsA("Script") or obj:IsA("LocalScript") or obj:IsA("ModuleScript") or obj:IsA("ForceField") then
-			obj:Destroy()
-		elseif obj:IsA("BasePart") then
-			obj.Anchored = true
-			obj.CanCollide = false
+	for _, desc in ipairs(clone:GetDescendants()) do
+		if desc:IsA("Script") or desc:IsA("LocalScript") or desc:IsA("ModuleScript") or desc:IsA("ForceField") then
+			desc:Destroy()
+		elseif desc:IsA("BasePart") then
+			desc.Anchored = true
+			desc.CanCollide = false
 		end
 	end
 
 	clone.Parent = viewport
-	local r = clone:FindFirstChild("HumanoidRootPart") :: BasePart? or clone.PrimaryPart
+	local r = clone:FindFirstChild("HumanoidRootPart") or clone.PrimaryPart
 	local cf = r and r.CFrame or CFrame.new()
 	cam.CFrame = CFrame.new(cf.Position + (cf.LookVector * 5.2) + Vector3.new(0, 1.1, 0), cf.Position + Vector3.new(0, 0.5, 0))
 end
 
-local VIBRANT_COLORS = {
+local COLORS = {
 	Color3.fromRGB(45, 165, 255),
 	Color3.fromRGB(185, 85, 255),
 	Color3.fromRGB(45, 215, 115),
@@ -177,45 +185,44 @@ local VIBRANT_COLORS = {
 	Color3.fromRGB(55, 210, 235),
 }
 
-local Library = {}
-Library.__index = Library
-
 local LOCKED_FEATURES = {
 	"Bang", "Fling", "Face Bang", "Sit Head", "Sit Face", "Benx",
 	"Fly", "Speed", "JumpPower", "TP Tool", "Checkpoint",
 	"ESP (Names Only)", "God Mode", "Hitbox"
 }
 
-function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) -> ())? }?)
+local Library = {}
+Library.__index = Library
+
+function Library.new(config)
 	config = config or {}
 	local self = setmetatable({}, Library)
 
-	self.Name = config.Name or "ALAWI ARCADE HUB"
+	self.Name = config.Name or "ALAWI HUB"
 	self.MainSize = config.Size or UDim2.fromOffset(440, 275)
-	self.SelectedTarget = nil :: Player?
+	self.SelectedTarget = nil
 	self.Tabs = {}
 	self.ActiveTabButton = nil
 	self.ActiveTabPage = nil
-	self.ColorIdx = 0
+	self.ColorCounter = 0
 
 	local function NextColor()
-		self.ColorIdx += 1
-		return VIBRANT_COLORS[((self.ColorIdx - 1) % #VIBRANT_COLORS) + 1]
+		self.ColorCounter += 1
+		return COLORS[((self.ColorCounter - 1) % #COLORS) + 1]
 	end
 
-	local parentGui = GetParentGui()
-	if parentGui:FindFirstChild("AlawiUltraArcadeUI") then
-		parentGui:FindFirstChild("AlawiUltraArcadeUI"):Destroy()
-	end
+	local guiRoot = GetGuiRoot()
+	local oldGui = guiRoot:FindFirstChild("AlawiDetailedHub")
+	if oldGui then oldGui:Destroy() end
 
 	local screenGui = Instance.new("ScreenGui")
-	screenGui.Name = "AlawiUltraArcadeUI"
+	screenGui.Name = "AlawiDetailedHub"
 	screenGui.ResetOnSpawn = false
 	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	screenGui.Parent = parentGui
+	screenGui.Parent = guiRoot
 	self.ScreenGui = screenGui
 
-	-- زر فتح/إغلاق مدور بالكامل + مقيد بزوايا الشاشة + تاج دوار بداخله
+	-- زر الفتح والإغلاق الدائري المقيد بالزوايا + تاج يدور بداخله
 	local toggleBtn = Instance.new("ImageButton")
 	toggleBtn.Name = "ToggleBtn"
 	toggleBtn.Size = UDim2.fromOffset(52, 52)
@@ -224,7 +231,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 	toggleBtn.Image = ""
 	toggleBtn.ZIndex = 60
 	toggleBtn.Parent = screenGui
-	PillRound(toggleBtn)
+	Pill(toggleBtn)
 	Stroke(toggleBtn, Color3.fromRGB(255, 220, 65), 2.5)
 
 	local btnCrown = Instance.new("ImageLabel")
@@ -237,7 +244,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 	btnCrown.ZIndex = 61
 	btnCrown.Parent = toggleBtn
 
-	-- نافذة صغيرة بطابع روبلوكسي عصري وحواف مدورة بارزة
+	-- النافذة الرئيسية الصغيرة ذات الحواف المدورة
 	local mainFrame = Instance.new("Frame")
 	mainFrame.Name = "MainWindow"
 	mainFrame.Size = self.MainSize
@@ -251,7 +258,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 	Round(mainFrame, 16)
 	Stroke(mainFrame, Color3.new(1, 1, 1), 2.5)
 
-	-- تاج دوار في خلفية القائمة
+	-- تاج يدور في الخلفية
 	local bgCrown = Instance.new("ImageLabel")
 	bgCrown.Name = "BgCrown"
 	bgCrown.Size = UDim2.fromOffset(150, 150)
@@ -270,7 +277,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 		btnCrown.Rotation = (btnCrown.Rotation + dt * 70) % 360
 	end)
 
-	-- شريط علوي بتدرج مشرق وحواف مدورة
+	-- الشريط العلوي
 	local topBar = Instance.new("Frame")
 	topBar.Size = UDim2.new(1, -12, 0, 38)
 	topBar.Position = UDim2.fromOffset(6, 6)
@@ -288,7 +295,6 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(235, 95, 215))
 	})
 	topGrad.Parent = topBar
-	self.TopGrad = topGrad
 
 	local titleIcon = Instance.new("ImageLabel")
 	titleIcon.Size = UDim2.fromOffset(22, 22)
@@ -313,7 +319,6 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 	titleLabel.ZIndex = 16
 	titleLabel.Parent = topBar
 
-	-- زر Target مع أيقونة وحواف مدورة
 	local targetPickerBtn = Instance.new("TextButton")
 	targetPickerBtn.Size = UDim2.fromOffset(76, 26)
 	targetPickerBtn.Position = UDim2.new(1, -112, 0.5, -13)
@@ -337,7 +342,6 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 	tpIcon.ZIndex = 18
 	tpIcon.Parent = targetPickerBtn
 
-	-- زر إغلاق X مدور بأيقونة
 	local closeBtn = Instance.new("ImageButton")
 	closeBtn.Size = UDim2.fromOffset(26, 26)
 	closeBtn.Position = UDim2.new(1, -32, 0.5, -13)
@@ -349,7 +353,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 	Round(closeBtn, 9)
 	Stroke(closeBtn, Color3.new(1, 1, 1), 1.5)
 
-	-- عمود التبويبات ومنطقة المحتوى بحواف مدورة
+	-- التبويبات والمحتوى
 	local sideBar = Instance.new("Frame")
 	sideBar.Size = UDim2.new(0, 118, 1, -54)
 	sideBar.Position = UDim2.fromOffset(8, 48)
@@ -378,7 +382,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 	Round(contentArea, 12)
 	Stroke(contentArea, Color3.fromRGB(120, 175, 255), 1.6)
 
-	-- نافذة Target صغيرة مدورة (اسم + صورة + مجسم 3D)
+	-- نافذة اختيار الهدف (اسم + صورة + مجسم 3D)
 	local targetModal = Instance.new("Frame")
 	targetModal.Size = UDim2.fromOffset(325, 210)
 	targetModal.Position = UDim2.new(0.5, -162, 0.5, -105)
@@ -528,7 +532,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 	end)
 	tmClose.MouseButton1Click:Connect(function() targetModal.Visible = false end)
 
-	local function SetOpen(v: boolean)
+	local function SetOpen(v)
 		mainFrame.Visible = v
 		if v then ClampToScreen(mainFrame, screenGui) end
 		ClampToScreen(toggleBtn, screenGui)
@@ -567,7 +571,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 		ClampToScreen(targetModal, screenGui)
 	end)
 
-	local function CreateTab(title: string, iconName: string, tabColor: Color3)
+	local function CreateTab(title, iconName, tabColor)
 		local btn = Instance.new("TextButton")
 		btn.Size = UDim2.new(1, 0, 0, 32)
 		btn.BackgroundColor3 = Color3.fromRGB(36, 48, 74)
@@ -623,7 +627,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 
 		local api = {}
 
-		function api:Toggle(label: string, iconName: string, cb: (boolean) -> ())
+		function api:Toggle(label, iconName, cb)
 			local accent = NextColor()
 			local state = false
 
@@ -691,7 +695,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 			end)
 		end
 
-		function api:Button(label: string, iconName: string, cb: () -> ())
+		function api:Button(label, iconName, cb)
 			local accent = NextColor()
 			local b = Instance.new("TextButton")
 			b.Size = UDim2.new(1, -4, 0, 32)
@@ -719,7 +723,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 			b.MouseButton1Click:Connect(function() task.spawn(cb) end)
 		end
 
-		function api:Input(ph: string, def: string?, iconName: string?, cb: (string) -> ())
+		function api:Input(ph, def, iconName, cb)
 			local accent = NextColor()
 			local box = Instance.new("TextBox")
 			box.Size = UDim2.new(1, -4, 0, 28)
@@ -746,7 +750,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 			box.FocusLost:Connect(function() task.spawn(cb, box.Text) end)
 		end
 
-		function api:Label(text: string, iconName: string?)
+		function api:Label(text, iconName)
 			local l = Instance.new("TextLabel")
 			l.Size = UDim2.new(1, -4, 0, 23)
 			l.BackgroundColor3 = Color3.fromRGB(45, 62, 98)
@@ -771,9 +775,8 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 		return api
 	end
 
-	-- تتبع سريع وسلس بدون اهتزاز أو تغلغل أو Fling عشوائي
-	local followConn: RBXScriptConnection? = nil
-	local activeAction: string? = nil
+	local followConn = nil
+	local activeAction = nil
 
 	local function StopAction()
 		activeAction = nil
@@ -783,7 +786,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 		if h then h.Sit = false; h.PlatformStand = false end
 	end
 
-	local function RunAction(mode: string, enabled: boolean)
+	local function RunAction(mode, enabled)
 		StopAction()
 		if not enabled then return end
 		activeAction = mode
@@ -813,7 +816,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 			end
 
 			phase += dt * 11
-			local goal: CFrame
+			local goal
 			if mode == "Bang" then
 				goal = tRoot.CFrame * CFrame.new(0, 0, -1.35 - (math.sin(phase) * 0.45))
 			elseif mode == "FaceBang" then
@@ -836,7 +839,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 		end)
 	end
 
-	-- القائمة 1 بأيقونات متنوعة
+	-- القائمة 1: Combat
 	local t1 = CreateTab("Combat", "swords", Color3.fromRGB(255, 85, 155))
 	t1:Toggle("Bang", "flame", function(s) RunAction("Bang", s) end)
 	t1:Toggle("Fling", "rocket", function(s) RunAction("Fling", s) end)
@@ -845,9 +848,9 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 	t1:Toggle("Sit Face", "sparkles", function(s) RunAction("SitFace", s) end)
 	t1:Toggle("Benx", "sword", function(s) RunAction("Benx", s) end)
 
-	-- القائمة 2 بأيقونات متنوعة
+	-- القائمة 2: Player
 	local t2 = CreateTab("Player", "zap", Color3.fromRGB(45, 175, 255))
-	local flyConn: RBXScriptConnection? = nil
+	local flyConn = nil
 	local flySpeed = 60
 	t2:Toggle("Fly", "feather", function(s)
 		if flyConn then flyConn:Disconnect(); flyConn = nil end
@@ -898,13 +901,13 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 		end)
 	end)
 
-	local cp: CFrame? = nil
+	local cp = nil
 	t2:Button("Save Checkpoint", "mappin", function() local r = Root(LocalPlayer.Character); if r then cp = r.CFrame end end)
 	t2:Button("Return Checkpoint", "locate", function() local r = Root(LocalPlayer.Character); if r and cp then r.CFrame = cp end end)
 	t2:Button("Delete Checkpoint", "trash", function() cp = nil end)
 
-	local espConn: RBXScriptConnection? = nil
-	local espMap: { [Player]: BillboardGui } = {}
+	local espConn = nil
+	local espMap = {}
 	t2:Toggle("ESP Names (Black BG)", "eye", function(s)
 		if espConn then espConn:Disconnect(); espConn = nil end
 		for _, g in pairs(espMap) do g:Destroy() end
@@ -924,7 +927,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 					bg.Size = UDim2.fromOffset(120, 20)
 					bg.StudsOffset = Vector3.new(0, 2, 0)
 					bg.AlwaysOnTop = true
-					bg.Parent = CoreGui
+					bg.Parent = guiRoot
 					local lbl = Instance.new("TextLabel", bg)
 					lbl.Size = UDim2.fromScale(1, 1)
 					lbl.BackgroundColor3 = Color3.new(0, 0, 0)
@@ -939,8 +942,8 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 		end)
 	end)
 
-	local godConn: RBXScriptConnection? = nil
-	local shield: Part? = nil
+	local godConn = nil
+	local shield = nil
 	t2:Toggle("God Mode", "shieldcheck", function(s)
 		if godConn then godConn:Disconnect(); godConn = nil end
 		if shield then shield:Destroy(); shield = nil end
@@ -979,7 +982,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 	end)
 
 	local hbSize = 8
-	local hbConn: RBXScriptConnection? = nil
+	local hbConn = nil
 	t2:Input("Hitbox Size", "8", "box", function(v) local n = tonumber(v); if n then hbSize = math.clamp(n, 1, 35) end end)
 	t2:Toggle("Hitbox (Transparent)", "box", function(s)
 		if hbConn then hbConn:Disconnect(); hbConn = nil end
@@ -1000,7 +1003,7 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 		end)
 	end)
 
-	-- القائمة 3 (Owner)
+	-- القائمة 3: Owner
 	local ownerTab = CreateTab("Owner", "crown", Color3.fromRGB(255, 185, 35))
 	ownerTab:Label("Color & Size", "palette")
 	ownerTab:Button("Color: Sky & Pink", "sparkles", function()
@@ -1044,4 +1047,3 @@ function Library.new(config: { Name: string?, Size: UDim2?, OwnerConfig: ((any) 
 	return self
 end
 
-return Library

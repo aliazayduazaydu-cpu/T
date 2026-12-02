@@ -1,0 +1,855 @@
+-- Alawi Complete UI Library (All features built-in, Compact UI, Rotating Crown BG & Button, Customizable Owner Tab)
+local Players = cloneref(game:GetService("Players"))
+local RunService = cloneref(game:GetService("RunService"))
+local UserInputService = cloneref(game:GetService("UserInputService"))
+local CoreGui = cloneref(game:GetService("CoreGui"))
+
+local LocalPlayer = Players.LocalPlayer
+
+local CROWN_ICON = "rbxassetid://10709818626" -- أيقونة التاج من ملف الأيقونات[span_1](start_span)[span_1](end_span)
+
+local function GetParentGui()
+	local ok, res = pcall(function()
+		return gethui and gethui() or CoreGui
+	end)
+	return (ok and res) or LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local function Root(char: Model?): BasePart?
+	return char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+end
+
+local function Hum(char: Model?): Humanoid?
+	return char and char:FindFirstChildOfClass("Humanoid")
+end
+
+local function Head(char: Model?): BasePart?
+	return char and char:FindFirstChild("Head") :: BasePart?
+end
+
+local function ClampToScreen(guiObject: GuiObject, screenGui: ScreenGui)
+	local absPos = guiObject.AbsolutePosition
+	local absSize = guiObject.AbsoluteSize
+	local viewSize = screenGui.AbsoluteSize
+	if viewSize.X <= 0 or viewSize.Y <= 0 then return end
+
+	local minX = 6
+	local minY = 6
+	local maxX = math.max(minX, viewSize.X - absSize.X - 6)
+	local maxY = math.max(minY, viewSize.Y - absSize.Y - 6)
+
+	guiObject.Position = UDim2.fromOffset(
+		math.clamp(absPos.X, minX, maxX),
+		math.clamp(absPos.Y, minY, maxY)
+	)
+end
+
+local function MakeDraggable(handle: GuiObject, target: GuiObject, screenGui: ScreenGui)
+	local dragging = false
+	local dragStart = Vector2.zero
+	local startPos = UDim2.new()
+
+	handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = target.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+					ClampToScreen(target, screenGui)
+				end
+			end)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			target.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+			ClampToScreen(target, screenGui)
+		end
+	end)
+end
+
+local function Build3DPreview(viewport: ViewportFrame, player: Player?)
+	viewport:ClearAllChildren()
+	local camera = Instance.new("Camera")
+	camera.FieldOfView = 35
+	viewport.CurrentCamera = camera
+	camera.Parent = viewport
+
+	if not player or not player.Character then return end
+
+	local ok, cloneModel = pcall(function()
+		player.Character.Archivable = true
+		local c = player.Character:Clone()
+		player.Character.Archivable = false
+		return c
+	end)
+	if not ok or not cloneModel then return end
+
+	for _, obj in ipairs(cloneModel:GetDescendants()) do
+		if obj:IsA("Script") or obj:IsA("LocalScript") or obj:IsA("ModuleScript") or obj:IsA("ForceField") then
+			obj:Destroy()
+		elseif obj:IsA("BasePart") then
+			obj.Anchored = true
+			obj.CanCollide = false
+		end
+	end
+
+	cloneModel.Parent = viewport
+	local root = cloneModel:FindFirstChild("HumanoidRootPart") :: BasePart? or cloneModel.PrimaryPart
+	local cf = root and root.CFrame or CFrame.new()
+	camera.CFrame = CFrame.new(cf.Position + (cf.LookVector * 5.2) + Vector3.new(0, 1.1, 0), cf.Position + Vector3.new(0, 0.5, 0))
+end
+
+local Library = {}
+Library.__index = Library
+
+local LOCKED_FEATURES = {
+	"Bang", "Fling", "Face Bang", "Sit Head", "Sit Face", "Benx",
+	"Fly", "Speed", "JumpPower", "TP Tool", "Checkpoint",
+	"ESP (Names Only)", "God Mode", "Hitbox"
+}
+
+function Library.new(config: { Name: string?, AccentColor: Color3?, Size: UDim2?, OwnerConfig: ((any) -> ())? }?)
+	config = config or {}
+	local self = setmetatable({}, Library)
+
+	self.Name = config.Name or "ALAWI HUB"
+	self.AccentColor = config.AccentColor or Color3.fromRGB(0, 170, 255)
+	-- حجم صغير وملموم افتراضياً
+	self.MainSize = config.Size or UDim2.fromOffset(415, 255)
+	self.SelectedTarget = nil :: Player?
+	self.Tabs = {}
+	self.ActiveTabButton = nil
+	self.ActiveTabPage = nil
+
+	local parentGui = GetParentGui()
+	if parentGui:FindFirstChild("AlawiCompactHub") then
+		parentGui:FindFirstChild("AlawiCompactHub"):Destroy()
+	end
+
+	local screenGui = Instance.new("ScreenGui")
+	screenGui.Name = "AlawiCompactHub"
+	screenGui.ResetOnSpawn = false
+	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	screenGui.Parent = parentGui
+	self.ScreenGui = screenGui
+
+	-- زر فتح/إغلاق صغير مقيد بالزوايا + أيقونة تاج تدور بداخله
+	local toggleBtn = Instance.new("ImageButton")
+	toggleBtn.Name = "ToggleBtn"
+	toggleBtn.Size = UDim2.fromOffset(44, 44)
+	toggleBtn.Position = UDim2.fromOffset(14, 110)
+	toggleBtn.BackgroundColor3 = Color3.fromRGB(22, 25, 32)
+	toggleBtn.Image = ""
+	toggleBtn.ZIndex = 60
+	toggleBtn.Parent = screenGui
+	Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 11)
+
+	local toggleStroke = Instance.new("UIStroke")
+	toggleStroke.Color = self.AccentColor
+	toggleStroke.Thickness = 2
+	toggleStroke.Parent = toggleBtn
+
+	local btnCrown = Instance.new("ImageLabel")
+	btnCrown.Size = UDim2.fromOffset(26, 26)
+	btnCrown.Position = UDim2.fromScale(0.5, 0.5)
+	btnCrown.AnchorPoint = Vector2.new(0.5, 0.5)
+	btnCrown.BackgroundTransparency = 1
+	btnCrown.Image = CROWN_ICON
+	btnCrown.ImageColor3 = Color3.fromRGB(255, 215, 65)
+	btnCrown.ZIndex = 61
+	btnCrown.Parent = toggleBtn
+
+	-- نافذة صغيرة بطابع روبلوكس واضح
+	local mainFrame = Instance.new("Frame")
+	mainFrame.Name = "MainWindow"
+	mainFrame.Size = self.MainSize
+	mainFrame.Position = UDim2.fromOffset(75, 75)
+	mainFrame.BackgroundColor3 = Color3.fromRGB(18, 21, 28)
+	mainFrame.BorderSizePixel = 0
+	mainFrame.ClipsDescendants = true
+	mainFrame.ZIndex = 10
+	mainFrame.Parent = screenGui
+	self.MainFrame = mainFrame
+	Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 12)
+
+	local mainStroke = Instance.new("UIStroke")
+	mainStroke.Color = Color3.new(1, 1, 1)
+	mainStroke.Thickness = 2
+	mainStroke.Parent = mainFrame
+
+	-- أيقونة تاج دوّارة في خلفية القائمة
+	local bgCrown = Instance.new("ImageLabel")
+	bgCrown.Name = "RotatingBgCrown"
+	bgCrown.Size = UDim2.fromOffset(135, 135)
+	bgCrown.Position = UDim2.new(0.66, 0, 0.56, 0)
+	bgCrown.AnchorPoint = Vector2.new(0.5, 0.5)
+	bgCrown.BackgroundTransparency = 1
+	bgCrown.Image = CROWN_ICON
+	bgCrown.ImageColor3 = self.AccentColor
+	bgCrown.ImageTransparency = 0.84
+	bgCrown.ZIndex = 11
+	bgCrown.Parent = mainFrame
+	self.BgCrown = bgCrown
+
+	-- دوران التاج في الخلفية وفي الزر بشكل مستمر
+	RunService.RenderStepped:Connect(function(dt)
+		if not screenGui.Parent then return end
+		bgCrown.Rotation = (bgCrown.Rotation + dt * 38) % 360
+		btnCrown.Rotation = (btnCrown.Rotation + dt * 65) % 360
+	end)
+
+	-- شريط علوي صغير
+	local topBar = Instance.new("Frame")
+	topBar.Size = UDim2.new(1, 0, 0, 36)
+	topBar.BackgroundColor3 = Color3.fromRGB(26, 31, 42)
+	topBar.BorderSizePixel = 0
+	topBar.ZIndex = 15
+	topBar.Parent = mainFrame
+
+	local topGrad = Instance.new("UIGradient")
+	topGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(24, 28, 38)),
+		ColorSequenceKeypoint.new(0.5, self.AccentColor),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(24, 28, 38))
+	})
+	topGrad.Parent = topBar
+	self.TopGradient = topGrad
+
+	local titleLabel = Instance.new("TextLabel")
+	titleLabel.Size = UDim2.new(1, -110, 1, 0)
+	titleLabel.Position = UDim2.fromOffset(10, 0)
+	titleLabel.BackgroundTransparency = 1
+	titleLabel.Text = self.Name
+	titleLabel.TextColor3 = Color3.new(1, 1, 1)
+	titleLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
+	titleLabel.TextStrokeTransparency = 0.25
+	titleLabel.Font = Enum.Font.GothamBlack
+	titleLabel.TextSize = 14
+	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+	titleLabel.ZIndex = 16
+	titleLabel.Parent = topBar
+	self.TitleLabel = titleLabel
+
+	local targetPickerBtn = Instance.new("TextButton")
+	targetPickerBtn.Size = UDim2.fromOffset(66, 24)
+	targetPickerBtn.Position = UDim2.new(1, -98, 0.5, -12)
+	targetPickerBtn.BackgroundColor3 = Color3.fromRGB(16, 19, 26)
+	targetPickerBtn.Text = "TARGET"
+	targetPickerBtn.TextColor3 = Color3.fromRGB(255, 220, 80)
+	targetPickerBtn.Font = Enum.Font.GothamBold
+	targetPickerBtn.TextSize = 10
+	targetPickerBtn.ZIndex = 17
+	targetPickerBtn.Parent = topBar
+	Instance.new("UICorner", targetPickerBtn).CornerRadius = UDim.new(0, 6)
+	local tpStroke = Instance.new("UIStroke", targetPickerBtn)
+	tpStroke.Color = Color3.fromRGB(255, 220, 80)
+	tpStroke.Thickness = 1.2
+
+	local closeBtn = Instance.new("TextButton")
+	closeBtn.Size = UDim2.fromOffset(24, 24)
+	closeBtn.Position = UDim2.new(1, -28, 0.5, -12)
+	closeBtn.BackgroundColor3 = Color3.fromRGB(210, 50, 50)
+	closeBtn.Text = "X"
+	closeBtn.TextColor3 = Color3.new(1, 1, 1)
+	closeBtn.Font = Enum.Font.GothamBlack
+	closeBtn.TextSize = 12
+	closeBtn.ZIndex = 17
+	closeBtn.Parent = topBar
+	Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
+	Instance.new("UIStroke", closeBtn).Color = Color3.new(1, 1, 1)
+
+	-- القائمة الجانبية ومنطقة المحتوى (صغيرة ومرتبة)
+	local sideBar = Instance.new("Frame")
+	sideBar.Size = UDim2.new(0, 106, 1, -44)
+	sideBar.Position = UDim2.fromOffset(6, 40)
+	sideBar.BackgroundColor3 = Color3.fromRGB(14, 17, 23)
+	sideBar.BackgroundTransparency = 0.25
+	sideBar.ZIndex = 12
+	sideBar.Parent = mainFrame
+	Instance.new("UICorner", sideBar).CornerRadius = UDim.new(0, 8)
+	local sideLayout = Instance.new("UIListLayout", sideBar)
+	sideLayout.Padding = UDim.new(0, 5)
+	local sidePad = Instance.new("UIPadding", sideBar)
+	sidePad.PaddingTop = UDim.new(0, 6)
+	sidePad.PaddingLeft = UDim.new(0, 6)
+	sidePad.PaddingRight = UDim.new(0, 6)
+
+	local contentArea = Instance.new("Frame")
+	contentArea.Name = "ContentArea"
+	contentArea.Size = UDim2.new(1, -122, 1, -44)
+	contentArea.Position = UDim2.fromOffset(116, 40)
+	contentArea.BackgroundColor3 = Color3.fromRGB(14, 17, 23)
+	contentArea.BackgroundTransparency = 0.3
+	contentArea.ZIndex = 12
+	contentArea.Parent = mainFrame
+	Instance.new("UICorner", contentArea).CornerRadius = UDim.new(0, 8)
+
+	-- نافذة Target صغيرة (اسم + صورة + مجسم 3D)
+	local targetModal = Instance.new("Frame")
+	targetModal.Size = UDim2.fromOffset(310, 195)
+	targetModal.Position = UDim2.new(0.5, -155, 0.5, -97)
+	targetModal.BackgroundColor3 = Color3.fromRGB(20, 24, 32)
+	targetModal.Visible = false
+	targetModal.ZIndex = 50
+	targetModal.Parent = screenGui
+	Instance.new("UICorner", targetModal).CornerRadius = UDim.new(0, 10)
+	local tmStroke = Instance.new("UIStroke", targetModal)
+	tmStroke.Color = Color3.fromRGB(255, 220, 80)
+	tmStroke.Thickness = 1.5
+
+	local tmTitle = Instance.new("TextLabel")
+	tmTitle.Size = UDim2.new(1, -34, 0, 24)
+	tmTitle.Position = UDim2.fromOffset(8, 3)
+	tmTitle.BackgroundTransparency = 1
+	tmTitle.Text = "TARGET"
+	tmTitle.TextColor3 = Color3.new(1, 1, 1)
+	tmTitle.Font = Enum.Font.GothamBlack
+	tmTitle.TextSize = 12
+	tmTitle.TextXAlignment = Enum.TextXAlignment.Left
+	tmTitle.ZIndex = 51
+	tmTitle.Parent = targetModal
+
+	local tmClose = Instance.new("TextButton")
+	tmClose.Size = UDim2.fromOffset(20, 20)
+	tmClose.Position = UDim2.new(1, -24, 0, 5)
+	tmClose.BackgroundColor3 = Color3.fromRGB(210, 50, 50)
+	tmClose.Text = "X"
+	tmClose.TextColor3 = Color3.new(1, 1, 1)
+	tmClose.Font = Enum.Font.GothamBold
+	tmClose.TextSize = 11
+	tmClose.ZIndex = 52
+	tmClose.Parent = targetModal
+	Instance.new("UICorner", tmClose).CornerRadius = UDim.new(0, 5)
+
+	local playerList = Instance.new("ScrollingFrame")
+	playerList.Size = UDim2.new(0, 135, 1, -34)
+	playerList.Position = UDim2.fromOffset(6, 28)
+	playerList.BackgroundColor3 = Color3.fromRGB(14, 17, 23)
+	playerList.ScrollBarThickness = 3
+	playerList.ZIndex = 51
+	playerList.Parent = targetModal
+	Instance.new("UICorner", playerList).CornerRadius = UDim.new(0, 7)
+	local plLayout = Instance.new("UIListLayout", playerList)
+	plLayout.Padding = UDim.new(0, 3)
+
+	local previewCard = Instance.new("Frame")
+	previewCard.Size = UDim2.new(0, 156, 1, -34)
+	previewCard.Position = UDim2.fromOffset(147, 28)
+	previewCard.BackgroundColor3 = Color3.fromRGB(14, 17, 23)
+	previewCard.ZIndex = 51
+	previewCard.Parent = targetModal
+	Instance.new("UICorner", previewCard).CornerRadius = UDim.new(0, 7)
+
+	local avatarImg = Instance.new("ImageLabel")
+	avatarImg.Size = UDim2.fromOffset(34, 34)
+	avatarImg.Position = UDim2.fromOffset(6, 6)
+	avatarImg.BackgroundColor3 = Color3.fromRGB(28, 33, 44)
+	avatarImg.Image = CROWN_ICON
+	avatarImg.ZIndex = 52
+	avatarImg.Parent = previewCard
+	Instance.new("UICorner", avatarImg).CornerRadius = UDim.new(0, 6)
+
+	local nameLbl = Instance.new("TextLabel")
+	nameLbl.Size = UDim2.new(1, -46, 0, 34)
+	nameLbl.Position = UDim2.fromOffset(44, 6)
+	nameLbl.BackgroundTransparency = 1
+	nameLbl.Text = "No Target"
+	nameLbl.TextColor3 = Color3.new(1, 1, 1)
+	nameLbl.Font = Enum.Font.GothamBold
+	nameLbl.TextSize = 10
+	nameLbl.TextWrapped = true
+	nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+	nameLbl.ZIndex = 52
+	nameLbl.Parent = previewCard
+
+	local viewport3D = Instance.new("ViewportFrame")
+	viewport3D.Size = UDim2.new(1, -12, 1, -48)
+	viewport3D.Position = UDim2.fromOffset(6, 44)
+	viewport3D.BackgroundColor3 = Color3.fromRGB(22, 27, 37)
+	viewport3D.ZIndex = 52
+	viewport3D.Parent = previewCard
+	Instance.new("UICorner", viewport3D).CornerRadius = UDim.new(0, 6)
+
+	local function RefreshPlayers()
+		for _, c in ipairs(playerList:GetChildren()) do
+			if c:IsA("TextButton") then c:Destroy() end
+		end
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr == LocalPlayer then continue end
+			local b = Instance.new("TextButton")
+			b.Size = UDim2.new(1, -6, 0, 24)
+			b.BackgroundColor3 = (self.SelectedTarget == plr) and self.AccentColor or Color3.fromRGB(26, 31, 42)
+			b.Text = plr.DisplayName
+			b.TextColor3 = Color3.new(1, 1, 1)
+			b.Font = Enum.Font.GothamSemibold
+			b.TextSize = 10
+			b.TextTruncate = Enum.TextTruncate.AtEnd
+			b.ZIndex = 52
+			b.Parent = playerList
+			Instance.new("UICorner", b).CornerRadius = UDim.new(0, 5)
+
+			b.MouseButton1Click:Connect(function()
+				self.SelectedTarget = plr
+				nameLbl.Text = plr.DisplayName .. "\n@" .. plr.Name
+				pcall(function()
+					avatarImg.Image = Players:GetUserThumbnailAsync(plr.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+				end)
+				Build3DPreview(viewport3D, plr)
+				targetPickerBtn.Text = plr.Name
+				RefreshPlayers()
+			end)
+		end
+		playerList.CanvasSize = UDim2.fromOffset(0, plLayout.AbsoluteContentSize.Y + 6)
+	end
+
+	targetPickerBtn.MouseButton1Click:Connect(function()
+		targetModal.Visible = not targetModal.Visible
+		if targetModal.Visible then
+			RefreshPlayers()
+			if self.SelectedTarget then Build3DPreview(viewport3D, self.SelectedTarget) end
+			ClampToScreen(targetModal, screenGui)
+		end
+	end)
+	tmClose.MouseButton1Click:Connect(function() targetModal.Visible = false end)
+
+	local function SetOpen(v: boolean)
+		mainFrame.Visible = v
+		if v then ClampToScreen(mainFrame, screenGui) end
+		ClampToScreen(toggleBtn, screenGui)
+	end
+
+	closeBtn.MouseButton1Click:Connect(function() SetOpen(false) end)
+
+	local tDrag, tMoved, tStart, tOrig = false, false, Vector2.zero, UDim2.new()
+	toggleBtn.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			tDrag, tMoved, tStart, tOrig = true, false, input.Position, toggleBtn.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					tDrag = false
+					ClampToScreen(toggleBtn, screenGui)
+					if not tMoved then SetOpen(not mainFrame.Visible) end
+				end
+			end)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if tDrag and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - tStart
+			if delta.Magnitude > 6 then tMoved = true end
+			toggleBtn.Position = UDim2.new(tOrig.X.Scale, tOrig.X.Offset + delta.X, tOrig.Y.Scale, tOrig.Y.Offset + delta.Y)
+			ClampToScreen(toggleBtn, screenGui)
+		end
+	end)
+
+	MakeDraggable(topBar, mainFrame, screenGui)
+	MakeDraggable(tmTitle, targetModal, screenGui)
+
+	screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		ClampToScreen(mainFrame, screenGui)
+		ClampToScreen(toggleBtn, screenGui)
+		ClampToScreen(targetModal, screenGui)
+	end)
+
+	-- دالة مساعدة لإنشاء تبويب وعناصره
+	local function CreateTab(title: string)
+		local btn = Instance.new("TextButton")
+		btn.Size = UDim2.new(1, 0, 0, 28)
+		btn.BackgroundColor3 = Color3.fromRGB(26, 31, 42)
+		btn.Text = title
+		btn.TextColor3 = Color3.new(1, 1, 1)
+		btn.Font = Enum.Font.GothamBold
+		btn.TextSize = 11
+		btn.ZIndex = 13
+		btn.Parent = sideBar
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+
+		local page = Instance.new("ScrollingFrame")
+		page.Size = UDim2.new(1, -8, 1, -8)
+		page.Position = UDim2.fromOffset(4, 4)
+		page.BackgroundTransparency = 1
+		page.ScrollBarThickness = 3
+		page.Visible = false
+		page.ZIndex = 13
+		page.Parent = contentArea
+
+		local lay = Instance.new("UIListLayout", page)
+		lay.Padding = UDim.new(0, 5)
+		lay:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+			page.CanvasSize = UDim2.fromOffset(0, lay.AbsoluteContentSize.Y + 6)
+		end)
+
+		local function Select()
+			for _, t in ipairs(self.Tabs) do
+				t.Page.Visible = false
+				t.Button.BackgroundColor3 = Color3.fromRGB(26, 31, 42)
+			end
+			page.Visible = true
+			btn.BackgroundColor3 = self.AccentColor
+			self.ActiveTabPage = page
+			self.ActiveTabButton = btn
+		end
+
+		btn.MouseButton1Click:Connect(Select)
+		table.insert(self.Tabs, { Button = btn, Page = page })
+		if #self.Tabs == 1 then Select() end
+
+		local api = {}
+		function api:Toggle(label: string, cb: (boolean) -> ())
+			local state = false
+			local row = Instance.new("TextButton")
+			row.Size = UDim2.new(1, -4, 0, 28)
+			row.BackgroundColor3 = Color3.fromRGB(24, 29, 39)
+			row.Text = "  " .. label
+			row.TextColor3 = Color3.new(1, 1, 1)
+			row.Font = Enum.Font.GothamSemibold
+			row.TextSize = 11
+			row.TextXAlignment = Enum.TextXAlignment.Left
+			row.ZIndex = 14
+			row.Parent = page
+			Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+			local pill = Instance.new("Frame")
+			pill.Size = UDim2.fromOffset(32, 16)
+			pill.Position = UDim2.new(1, -38, 0.5, -8)
+			pill.BackgroundColor3 = Color3.fromRGB(65, 72, 86)
+			pill.ZIndex = 15
+			pill.Parent = row
+			Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
+
+			row.MouseButton1Click:Connect(function()
+				state = not state
+				pill.BackgroundColor3 = state and Color3.fromRGB(45, 195, 95) or Color3.fromRGB(65, 72, 86)
+				task.spawn(cb, state)
+			end)
+		end
+
+		function api:Button(label: string, cb: () -> ())
+			local b = Instance.new("TextButton")
+			b.Size = UDim2.new(1, -4, 0, 28)
+			b.BackgroundColor3 = Color3.fromRGB(30, 36, 48)
+			b.Text = "  " .. label
+			b.TextColor3 = Color3.new(1, 1, 1)
+			b.Font = Enum.Font.GothamBold
+			b.TextSize = 11
+			b.TextXAlignment = Enum.TextXAlignment.Left
+			b.ZIndex = 14
+			b.Parent = page
+			Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+			b.MouseButton1Click:Connect(function() task.spawn(cb) end)
+		end
+
+		function api:Input(ph: string, def: string?, cb: (string) -> ())
+			local box = Instance.new("TextBox")
+			box.Size = UDim2.new(1, -4, 0, 28)
+			box.BackgroundColor3 = Color3.fromRGB(16, 20, 28)
+			box.PlaceholderText = ph
+			box.Text = def or ""
+			box.TextColor3 = Color3.new(1, 1, 1)
+			box.Font = Enum.Font.GothamSemibold
+			box.TextSize = 11
+			box.ClearTextOnFocus = false
+			box.ZIndex = 14
+			box.Parent = page
+			Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
+			box.FocusLost:Connect(function() task.spawn(cb, box.Text) end)
+		end
+
+		function api:Label(text: string)
+			local l = Instance.new("TextLabel")
+			l.Size = UDim2.new(1, -4, 0, 22)
+			l.BackgroundColor3 = Color3.fromRGB(19, 23, 31)
+			l.Text = "  " .. text
+			l.TextColor3 = Color3.fromRGB(195, 205, 225)
+			l.Font = Enum.Font.GothamSemibold
+			l.TextSize = 10
+			l.TextXAlignment = Enum.TextXAlignment.Left
+			l.ZIndex = 14
+			l.Parent = page
+			Instance.new("UICorner", l).CornerRadius = UDim.new(0, 5)
+		end
+
+		return api
+	end
+
+	-- تتبع سريع وسلس بدون اهتزاز أو تغلغل أو Fling
+	local followConn: RBXScriptConnection? = nil
+	local activeAction: string? = nil
+
+	local function StopAction()
+		activeAction = nil
+		if followConn then followConn:Disconnect(); followConn = nil end
+		local r = Root(LocalPlayer.Character)
+		local h = Hum(LocalPlayer.Character)
+		if r then r.AssemblyLinearVelocity = Vector3.zero; r.AssemblyAngularVelocity = Vector3.zero end
+		if h then h.Sit = false; h.PlatformStand = false end
+	end
+
+	local function RunAction(mode: string, enabled: boolean)
+		StopAction()
+		if not enabled then return end
+		activeAction = mode
+		local phase = 0
+
+		followConn = RunService.Heartbeat:Connect(function(dt)
+			if activeAction ~= mode then return end
+			local target = self.SelectedTarget
+			if not target or not target.Character then return end
+
+			local lChar = LocalPlayer.Character
+			local lRoot, lHum = Root(lChar), Hum(lChar)
+			local tRoot = Root(target.Character)
+			local tHead = Head(target.Character) or tRoot
+			if not (lRoot and lHum and tRoot and tHead) then return end
+
+			lHum.PlatformStand = false
+			for _, p in ipairs(lChar:GetDescendants()) do
+				if p:IsA("BasePart") then p.CanCollide = false end
+			end
+
+			if mode == "Fling" then
+				lRoot.CFrame = tRoot.CFrame
+				lRoot.AssemblyLinearVelocity = Vector3.new(450, 450, 450)
+				lRoot.AssemblyAngularVelocity = Vector3.new(600, 600, 600)
+				return
+			end
+
+			phase += dt * 11
+			local goal: CFrame
+			if mode == "Bang" then
+				goal = tRoot.CFrame * CFrame.new(0, 0, -1.35 - (math.sin(phase) * 0.45))
+			elseif mode == "FaceBang" then
+				goal = CFrame.lookAt((tHead.CFrame * CFrame.new(0, -0.35, 1.35 + (math.sin(phase) * 0.45))).Position, tHead.Position)
+			elseif mode == "SitHead" then
+				lHum.Sit = true
+				goal = CFrame.new(tHead.Position + Vector3.new(0, 1.35, 0)) * tHead.CFrame.Rotation
+			elseif mode == "SitFace" then
+				lHum.Sit = true
+				goal = CFrame.lookAt((tHead.CFrame * CFrame.new(0, -0.1, 0.9)).Position, tHead.Position)
+			elseif mode == "Benx" then
+				goal = tRoot.CFrame * CFrame.new(0, 0, -1.5 - (math.cos(phase) * 0.5))
+			else
+				return
+			end
+
+			lRoot.CFrame = lRoot.CFrame:Lerp(goal, math.clamp(dt * 24, 0, 1))
+			lRoot.AssemblyLinearVelocity = Vector3.zero
+			lRoot.AssemblyAngularVelocity = Vector3.zero
+		end)
+	end
+
+	-- تحميل القائمة 1 تلقائياً
+	local t1 = CreateTab("Combat")
+	t1:Toggle("Bang", function(s) RunAction("Bang", s) end)
+	t1:Toggle("Fling", function(s) RunAction("Fling", s) end)
+	t1:Toggle("Face Bang", function(s) RunAction("FaceBang", s) end)
+	t1:Toggle("Sit Head", function(s) RunAction("SitHead", s) end)
+	t1:Toggle("Sit Face", function(s) RunAction("SitFace", s) end)
+	t1:Toggle("Benx", function(s) RunAction("Benx", s) end)
+
+	-- تحميل القائمة 2 تلقائياً
+	local t2 = CreateTab("Player")
+	local flyConn: RBXScriptConnection? = nil
+	local flySpeed = 60
+	t2:Toggle("Fly", function(s)
+		if flyConn then flyConn:Disconnect(); flyConn = nil end
+		local h = Hum(LocalPlayer.Character)
+		if h then h.PlatformStand = false end
+		if not s then return end
+		flyConn = RunService.RenderStepped:Connect(function()
+			local r, hum = Root(LocalPlayer.Character), Hum(LocalPlayer.Character)
+			if not (r and hum) then return end
+			hum.PlatformStand = true
+			local cam = workspace.CurrentCamera
+			local md = hum.MoveDirection
+			local vel = Vector3.zero
+			if md.Magnitude > 0 then
+				local dir = (cam.CFrame.LookVector * md.Z + cam.CFrame.RightVector * md.X)
+				if dir.Magnitude > 0 then vel = dir.Unit * flySpeed end
+			end
+			r.AssemblyLinearVelocity = vel
+			r.CFrame = CFrame.lookAt(r.Position, r.Position + cam.CFrame.LookVector)
+		end)
+	end)
+
+	local spdVal = 28
+	t2:Input("Speed", "28", function(v) local n = tonumber(v); if n then spdVal = n end end)
+	t2:Toggle("Speed", function(s)
+		local h = Hum(LocalPlayer.Character)
+		if h then h.WalkSpeed = s and spdVal or 16 end
+	end)
+
+	local jmpVal = 75
+	t2:Input("JumpPower", "75", function(v) local n = tonumber(v); if n then jmpVal = n end end)
+	t2:Toggle("JumpPower", function(s)
+		local h = Hum(LocalPlayer.Character)
+		if h then h.UseJumpPower = true; h.JumpPower = s and jmpVal or 50 end
+	end)
+
+	t2:Button("TP Tool", function()
+		local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+		if not bp or bp:FindFirstChild("TP Tool") then return end
+		local tool = Instance.new("Tool")
+		tool.Name = "TP Tool"
+		tool.RequiresHandle = false
+		tool.Parent = bp
+		tool.Activated:Connect(function()
+			local m = LocalPlayer:GetMouse()
+			local r = Root(LocalPlayer.Character)
+			if m and m.Hit and r then r.CFrame = CFrame.new(m.Hit.Position + Vector3.new(0, 3, 0)) end
+		end)
+	end)
+
+	local cp: CFrame? = nil
+	t2:Button("Save Checkpoint", function() local r = Root(LocalPlayer.Character); if r then cp = r.CFrame end end)
+	t2:Button("Return Checkpoint", function() local r = Root(LocalPlayer.Character); if r and cp then r.CFrame = cp end end)
+	t2:Button("Delete Checkpoint", function() cp = nil end)
+
+	local espConn: RBXScriptConnection? = nil
+	local espMap: { [Player]: BillboardGui } = {}
+	t2:Toggle("ESP Names (Black BG)", function(s)
+		if espConn then espConn:Disconnect(); espConn = nil end
+		for _, g in pairs(espMap) do g:Destroy() end
+		table.clear(espMap)
+		if not s then return end
+		espConn = RunService.RenderStepped:Connect(function()
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr == LocalPlayer then continue end
+				local hd = Head(plr.Character)
+				if not hd then
+					if espMap[plr] then espMap[plr]:Destroy(); espMap[plr] = nil end
+					continue
+				end
+				if not espMap[plr] then
+					local bg = Instance.new("BillboardGui")
+					bg.Adornee = hd
+					bg.Size = UDim2.fromOffset(120, 20)
+					bg.StudsOffset = Vector3.new(0, 2, 0)
+					bg.AlwaysOnTop = true
+					bg.Parent = CoreGui
+					local lbl = Instance.new("TextLabel", bg)
+					lbl.Size = UDim2.fromScale(1, 1)
+					lbl.BackgroundColor3 = Color3.new(0, 0, 0)
+					lbl.TextColor3 = Color3.new(1, 1, 1)
+					lbl.Font = Enum.Font.GothamBold
+					lbl.TextSize = 11
+					lbl.Text = plr.DisplayName
+					Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 4)
+					espMap[plr] = bg
+				end
+			end
+		end)
+	end)
+
+	local godConn: RBXScriptConnection? = nil
+	local shield: Part? = nil
+	t2:Toggle("God Mode", function(s)
+		if godConn then godConn:Disconnect(); godConn = nil end
+		if shield then shield:Destroy(); shield = nil end
+		if not s then return end
+		godConn = RunService.Heartbeat:Connect(function()
+			local char = LocalPlayer.Character
+			local r, h = Root(char), Hum(char)
+			if not (char and r and h) then return end
+			if h.Health > 0 and h.Health < h.MaxHealth then h.Health = h.MaxHealth end
+			if not shield or not shield.Parent then
+				local p = Instance.new("Part")
+				p.Shape = Enum.PartType.Ball
+				p.Size = Vector3.new(7.5, 7.5, 7.5)
+				p.Material = Enum.Material.ForceField
+				p.Color = self.AccentColor
+				p.Transparency = 0.55
+				p.CanCollide = false
+				p.Massless = true
+				p.Parent = char
+				local w = Instance.new("WeldConstraint", p)
+				w.Part0 = r; w.Part1 = p
+				p.CFrame = r.CFrame
+				shield = p
+			end
+			for _, obj in ipairs(workspace:GetDescendants()) do
+				if obj:IsA("BasePart") and not obj:IsDescendantOf(char) and obj.CanCollide then
+					if (obj.Position - r.Position).Magnitude < 6.5 then
+						local n = obj.Name:lower()
+						if n:find("kill") or n:find("lava") or n:find("damage") or n:find("spike") then
+							obj.CanCollide = false
+						end
+					end
+				end
+			end
+		end)
+	end)
+
+	local hbSize = 8
+	local hbConn: RBXScriptConnection? = nil
+	t2:Input("Hitbox Size", "8", function(v) local n = tonumber(v); if n then hbSize = math.clamp(n, 1, 35) end end)
+	t2:Toggle("Hitbox (Transparent)", function(s)
+		if hbConn then hbConn:Disconnect(); hbConn = nil end
+		if not s then return end
+		hbConn = RunService.Heartbeat:Connect(function()
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr == LocalPlayer then continue end
+				local hd = Head(plr.Character)
+				if hd then
+					pcall(function()
+						hd.Size = Vector3.new(hbSize, hbSize, hbSize)
+						hd.Transparency = 1
+						hd.CanCollide = false
+						hd.Massless = true
+					end)
+				end
+			end
+		end)
+	end)
+
+	-- تحميل القائمة 3 (Owner) مع إمكانية التخصيص فقط عبر OwnerConfig
+	local ownerTab = CreateTab("Owner")
+	ownerTab:Label("Color & Size Controls")
+	ownerTab:Button("Color: Blue", function()
+		self.AccentColor = Color3.fromRGB(0, 170, 255)
+		toggleStroke.Color = self.AccentColor
+		bgCrown.ImageColor3 = self.AccentColor
+		if self.ActiveTabButton then self.ActiveTabButton.BackgroundColor3 = self.AccentColor end
+	end)
+	ownerTab:Button("Color: Red", function()
+		self.AccentColor = Color3.fromRGB(220, 45, 55)
+		toggleStroke.Color = self.AccentColor
+		bgCrown.ImageColor3 = self.AccentColor
+		if self.ActiveTabButton then self.ActiveTabButton.BackgroundColor3 = self.AccentColor end
+	end)
+	ownerTab:Button("Size: Mini (380x235)", function()
+		mainFrame.Size = UDim2.fromOffset(380, 235)
+		ClampToScreen(mainFrame, screenGui)
+	end)
+	ownerTab:Button("Size: Compact (415x255)", function()
+		mainFrame.Size = UDim2.fromOffset(415, 255)
+		ClampToScreen(mainFrame, screenGui)
+	end)
+
+	ownerTab:Label("Fixed Features (Locked)")
+	for _, fname in ipairs(LOCKED_FEATURES) do
+		ownerTab:Label("[LOCKED] " .. fname)
+	end
+
+	if config.OwnerConfig then
+		ownerTab:Label("Custom Owner Extras")
+		pcall(config.OwnerConfig, ownerTab)
+	end
+
+	ClampToScreen(mainFrame, screenGui)
+	ClampToScreen(toggleBtn, screenGui)
+
+	return self
+end
+
+return Library

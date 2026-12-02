@@ -1,0 +1,492 @@
+-- Improved Classic-Modern Roblox Cuff All Hub + Clamped Floating Toggle
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- جدول الأيقونات من Icons.txt
+local ICONS = {
+	shield = "rbxassetid://10734951847",
+	users = "rbxassetid://10747373426",
+	refreshcw = "rbxassetid://10734933222",
+	unlock = "rbxassetid://10747366027",
+	lock = "rbxassetid://10723434711",
+	check = "rbxassetid://10709790644"
+}
+
+-- ألوان روبلوكسية كلاسيكية-عصرية واضحة (أسود + أحمر + رمادي ستوديو بدون RGB)
+local THEME = {
+	WindowBg = Color3.fromRGB(34, 35, 40),
+	TitleBg = Color3.fromRGB(24, 25, 29),
+	CardBg = Color3.fromRGB(46, 48, 55),
+	BorderDark = Color3.fromRGB(12, 13, 16),
+	BorderLight = Color3.fromRGB(78, 82, 94),
+	RedMain = Color3.fromRGB(196, 36, 36),
+	RedLip = Color3.fromRGB(132, 20, 20),
+	GrayBtn = Color3.fromRGB(56, 59, 68),
+	GrayLip = Color3.fromRGB(32, 34, 40),
+	GreenMain = Color3.fromRGB(36, 138, 76),
+	GreenLip = Color3.fromRGB(20, 88, 46),
+	TextMain = Color3.fromRGB(250, 250, 252),
+	TextSub = Color3.fromRGB(185, 190, 202)
+}
+
+for _, name in ipairs({ "RobloxCuffHub_Main", "RobloxCuffHub_Toggle" }) do
+	local old = PlayerGui:FindFirstChild(name)
+	if old then
+		old:Destroy()
+	end
+end
+
+local mainGui = Instance.new("ScreenGui")
+mainGui.Name = "RobloxCuffHub_Main"
+mainGui.ResetOnSpawn = false
+mainGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+mainGui.DisplayOrder = 600
+mainGui.Parent = PlayerGui
+
+local toggleGui = Instance.new("ScreenGui")
+toggleGui.Name = "RobloxCuffHub_Toggle"
+toggleGui.ResetOnSpawn = false
+toggleGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+toggleGui.DisplayOrder = 999999
+toggleGui.Parent = PlayerGui
+
+local function clampToScreen(obj: GuiObject, x: number, y: number)
+	local cam = workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+	local sz = obj.AbsoluteSize
+
+	local pad = 6
+	local minX = pad
+	local minY = pad
+	local maxX = math.max(minX, vp.X - sz.X - pad)
+	local maxY = math.max(minY, vp.Y - sz.Y - pad)
+
+	return math.clamp(x, minX, maxX), math.clamp(y, minY, maxY)
+end
+
+local function enableSmartDrag(handle: GuiObject, target: GuiObject, onTap: (() -> ())?)
+	local dragging = false
+	local dragged = false
+	local originInput = Vector2.zero
+	local originPos = Vector2.zero
+	local threshold = 7
+
+	handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragged = false
+			originInput = Vector2.new(input.Position.X, input.Position.Y)
+			originPos = Vector2.new(target.AbsolutePosition.X, target.AbsolutePosition.Y)
+
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					if dragging and not dragged and onTap then
+						onTap()
+					end
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if not dragging then return end
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local now = Vector2.new(input.Position.X, input.Position.Y)
+			local delta = now - originInput
+			if delta.Magnitude > threshold then
+				dragged = true
+			end
+			local cx, cy = clampToScreen(target, originPos.X + delta.X, originPos.Y + delta.Y)
+			target.Position = UDim2.fromOffset(cx, cy)
+		end
+	end)
+end
+
+local function addCorner(parent: Instance, radius: number)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius)
+	c.Parent = parent
+end
+
+local function addStroke(parent: Instance, color: Color3, thickness: number)
+	local s = Instance.new("UIStroke")
+	s.Color = color
+	s.Thickness = thickness
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = parent
+end
+
+-- النافذة الرئيسية بطابع Roblox Studio / Classic بارز
+local panel = Instance.new("Frame")
+panel.Name = "CuffPanel"
+panel.Size = UDim2.fromOffset(292, 250)
+panel.Position = UDim2.fromOffset(92, 92)
+panel.BackgroundColor3 = THEME.WindowBg
+panel.BorderSizePixel = 0
+panel.Visible = true
+panel.Parent = mainGui
+addCorner(panel, 8)
+addStroke(panel, THEME.BorderDark, 2)
+
+-- حافة علوية خفيفة تعطي مظهر Studio
+local innerHighlight = Instance.new("UIStroke")
+innerHighlight.Color = THEME.BorderLight
+innerHighlight.Thickness = 1
+innerHighlight.Transparency = 0.65
+innerHighlight.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+innerHighlight.Parent = panel
+
+-- شريط العنوان
+local topBar = Instance.new("Frame")
+topBar.Name = "TopBar"
+topBar.Size = UDim2.new(1, 0, 0, 42)
+topBar.BackgroundColor3 = THEME.TitleBg
+topBar.BorderSizePixel = 0
+topBar.Parent = panel
+addCorner(topBar, 8)
+
+local topSquare = Instance.new("Frame")
+topSquare.Size = UDim2.new(1, 0, 0, 8)
+topSquare.Position = UDim2.new(0, 0, 1, -8)
+topSquare.BackgroundColor3 = THEME.TitleBg
+topSquare.BorderSizePixel = 0
+topSquare.Parent = topBar
+
+local redDivider = Instance.new("Frame")
+redDivider.Size = UDim2.new(1, 0, 0, 3)
+redDivider.Position = UDim2.new(0, 0, 1, -3)
+redDivider.BackgroundColor3 = THEME.RedMain
+redDivider.BorderSizePixel = 0
+redDivider.Parent = topBar
+
+local titleIcon = Instance.new("ImageLabel")
+titleIcon.Size = UDim2.fromOffset(18, 18)
+titleIcon.Position = UDim2.new(0, 12, 0.5, -10)
+titleIcon.BackgroundTransparency = 1
+titleIcon.Image = ICONS.lock
+titleIcon.ImageColor3 = THEME.RedMain
+titleIcon.Parent = topBar
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -44, 1, -3)
+titleLabel.Position = UDim2.fromOffset(36, 0)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "ROBLOX // CUFF HUB"
+titleLabel.TextColor3 = THEME.TextMain
+titleLabel.Font = Enum.Font.FredokaOne
+titleLabel.TextSize = 15
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Parent = topBar
+
+-- صندوق الحالة
+local statusFrame = Instance.new("Frame")
+statusFrame.Size = UDim2.new(1, -20, 0, 30)
+statusFrame.Position = UDim2.fromOffset(10, 50)
+statusFrame.BackgroundColor3 = THEME.CardBg
+statusFrame.BorderSizePixel = 0
+statusFrame.Parent = panel
+addCorner(statusFrame, 6)
+addStroke(statusFrame, THEME.BorderDark, 1.5)
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1, -14, 1, 0)
+statusLabel.Position = UDim2.fromOffset(7, 0)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "Status: Ready"
+statusLabel.TextColor3 = THEME.TextSub
+statusLabel.Font = Enum.Font.Code
+statusLabel.TextSize = 12
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.Parent = statusFrame
+
+local function setStatus(msg: string, color: Color3?)
+	statusLabel.Text = "Status: " .. msg
+	statusLabel.TextColor3 = color or THEME.TextSub
+end
+
+-- منشئ أزرار روبلوكسية بارزة مع تأثير ضغط للأسفل
+local function createRobloxButton(labelText: string, iconAsset: string, yPos: number, faceColor: Color3, lipColor: Color3)
+	local holder = Instance.new("Frame")
+	holder.Size = UDim2.new(1, -20, 0, 42)
+	holder.Position = UDim2.fromOffset(10, yPos)
+	holder.BackgroundColor3 = lipColor
+	holder.BorderSizePixel = 0
+	holder.Parent = panel
+	addCorner(holder, 7)
+	addStroke(holder, THEME.BorderDark, 1.5)
+
+	local face = Instance.new("TextButton")
+	face.Size = UDim2.new(1, 0, 1, -4)
+	face.Position = UDim2.fromOffset(0, 0)
+	face.BackgroundColor3 = faceColor
+	face.BorderSizePixel = 0
+	face.Text = ""
+	face.AutoButtonColor = false
+	face.Parent = holder
+	addCorner(face, 7)
+	addStroke(face, THEME.BorderDark, 1.5)
+
+	local icon = Instance.new("ImageLabel")
+	icon.Size = UDim2.fromOffset(18, 18)
+	icon.Position = UDim2.new(0, 12, 0.5, -9)
+	icon.BackgroundTransparency = 1
+	icon.Image = iconAsset
+	icon.ImageColor3 = THEME.TextMain
+	icon.Parent = face
+
+	local textLbl = Instance.new("TextLabel")
+	textLbl.Size = UDim2.new(1, -44, 1, 0)
+	textLbl.Position = UDim2.fromOffset(36, 0)
+	textLbl.BackgroundTransparency = 1
+	textLbl.Text = labelText
+	textLbl.TextColor3 = THEME.TextMain
+	textLbl.Font = Enum.Font.GothamBlack
+	textLbl.TextSize = 13
+	textLbl.TextXAlignment = Enum.TextXAlignment.Left
+	textLbl.Parent = face
+
+	face.MouseEnter:Connect(function()
+		TweenService:Create(face, TweenInfo.new(0.1), {
+			BackgroundColor3 = faceColor:Lerp(Color3.new(1, 1, 1), 0.1)
+		}):Play()
+	end)
+
+	face.MouseLeave:Connect(function()
+		TweenService:Create(face, TweenInfo.new(0.1), {
+			BackgroundColor3 = faceColor
+		}):Play()
+		face.Position = UDim2.fromOffset(0, 0)
+		face.Size = UDim2.new(1, 0, 1, -4)
+	end)
+
+	face.MouseButton1Down:Connect(function()
+		face.Position = UDim2.fromOffset(0, 3)
+		face.Size = UDim2.new(1, 0, 1, -3)
+	end)
+
+	face.MouseButton1Up:Connect(function()
+		face.Position = UDim2.fromOffset(0, 0)
+		face.Size = UDim2.new(1, 0, 1, -4)
+	end)
+
+	return face, holder, textLbl, icon
+end
+
+local btnCuffAll = createRobloxButton("CUFF ALL PLAYERS", ICONS.users, 88, THEME.RedMain, THEME.RedLip)
+local btnLoopAll, loopHolder, loopText, loopIcon = createRobloxButton("LOOP CUFF ALL: OFF", ICONS.refreshcw, 138, THEME.GrayBtn, THEME.GrayLip)
+local btnUnCuff = createRobloxButton("UNCuff / RELEASE", ICONS.unlock, 188, THEME.CardBg, THEME.GrayLip)
+
+-- زر الفتح والإغلاق العائم فوق القوائم ومحصور داخل الشاشة
+local toggleHolder = Instance.new("Frame")
+toggleHolder.Name = "FloatingToggleHolder"
+toggleHolder.Size = UDim2.fromOffset(60, 62)
+toggleHolder.Position = UDim2.fromOffset(22, 190)
+toggleHolder.BackgroundColor3 = THEME.RedLip
+toggleHolder.BorderSizePixel = 0
+toggleHolder.Parent = toggleGui
+addCorner(toggleHolder, 12)
+addStroke(toggleHolder, THEME.BorderDark, 2)
+
+local toggleBtn = Instance.new("ImageButton")
+toggleBtn.Name = "FloatingToggleButton"
+toggleBtn.Size = UDim2.new(1, 0, 1, -4)
+toggleBtn.Position = UDim2.fromOffset(0, 0)
+toggleBtn.BackgroundColor3 = THEME.TitleBg
+toggleBtn.BorderSizePixel = 0
+toggleBtn.Image = ICONS.shield
+toggleBtn.ImageColor3 = THEME.TextMain
+toggleBtn.ScaleType = Enum.ScaleType.Fit
+toggleBtn.AutoButtonColor = false
+toggleBtn.Parent = toggleHolder
+addCorner(toggleBtn, 12)
+addStroke(toggleBtn, THEME.RedMain, 2)
+
+local toggleTag = Instance.new("TextLabel")
+toggleTag.Size = UDim2.new(1, -6, 0, 14)
+toggleTag.Position = UDim2.new(0, 3, 1, -16)
+toggleTag.BackgroundColor3 = THEME.RedMain
+toggleTag.BorderSizePixel = 0
+toggleTag.Text = "OPEN"
+toggleTag.TextColor3 = THEME.TextMain
+toggleTag.Font = Enum.Font.GothamBlack
+toggleTag.TextSize = 9
+toggleTag.Parent = toggleBtn
+addCorner(toggleTag, 4)
+
+local function togglePanel()
+	panel.Visible = not panel.Visible
+	if panel.Visible then
+		toggleBtn.Image = ICONS.shield
+		toggleTag.Text = "OPEN"
+		toggleTag.BackgroundColor3 = THEME.RedMain
+	else
+		toggleBtn.Image = ICONS.lock
+		toggleTag.Text = "HUB"
+		toggleTag.BackgroundColor3 = THEME.GrayBtn
+	end
+end
+
+enableSmartDrag(toggleBtn, toggleHolder, togglePanel)
+enableSmartDrag(topBar, panel, nil)
+
+RunService.RenderStepped:Connect(function()
+	local tx, ty = clampToScreen(toggleHolder, toggleHolder.AbsolutePosition.X, toggleHolder.AbsolutePosition.Y)
+	toggleHolder.Position = UDim2.fromOffset(tx, ty)
+
+	local px, py = clampToScreen(panel, panel.AbsolutePosition.X, panel.AbsolutePosition.Y)
+	panel.Position = UDim2.fromOffset(px, py)
+end)
+
+-- منطق الكلبشة المؤكد من سكربت freecuff
+local function isSelfCuffed(): boolean
+	local char = LocalPlayer.Character
+	return char ~= nil and char:GetAttribute("IsCuffed") == true
+end
+
+local function getCuffRemote(): RemoteEvent?
+	local tool = nil
+	if LocalPlayer.Character then
+		tool = LocalPlayer.Character:FindFirstChild("freecuff")
+	end
+	if not tool and LocalPlayer:FindFirstChild("Backpack") then
+		tool = LocalPlayer.Backpack:FindFirstChild("freecuff")
+	end
+	if not tool then
+		return nil
+	end
+	local remote = tool:FindFirstChild("0")
+	if remote and remote:IsA("RemoteEvent") then
+		return remote
+	end
+	return nil
+end
+
+local function getMyRoot(): BasePart?
+	local char = LocalPlayer.Character
+	return char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+end
+
+local function isValidTargetPlayer(plr: Player): (boolean, Instance?)
+	if plr == LocalPlayer then
+		return false, nil
+	end
+	local char = plr.Character
+	if not char or not char.Parent then
+		return false, nil
+	end
+	if char:GetAttribute("IsCuffed") == true then
+		return false, nil
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then
+		return false, nil
+	end
+	local part = char:FindFirstChild("HumanoidRootPart")
+		or char:FindFirstChild("Head")
+		or char:FindFirstChildWhichIsA("BasePart")
+	if not part then
+		return false, nil
+	end
+	return true, part
+end
+
+local function getSortedTargets()
+	local myRoot = getMyRoot()
+	local list = {}
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		local ok, part = isValidTargetPlayer(plr)
+		if ok and part and part:IsA("BasePart") then
+			local dist = myRoot and (part.Position - myRoot.Position).Magnitude or math.huge
+			table.insert(list, { player = plr, part = part, dist = dist })
+		end
+	end
+
+	table.sort(list, function(a, b)
+		return a.dist < b.dist
+	end)
+
+	return list
+end
+
+local function executeCuffAll()
+	if isSelfCuffed() then
+		setStatus("Blocked: IsCuffed = true", THEME.RedMain)
+		return
+	end
+
+	local remote = getCuffRemote()
+	if not remote then
+		setStatus("freecuff or Remote '0' not found", THEME.RedMain)
+		return
+	end
+
+	local targets = getSortedTargets()
+	local sentCount = 0
+
+	for _, entry in ipairs(targets) do
+		if entry.part and entry.part.Parent then
+			pcall(function()
+				remote:FireServer("Cuff", entry.part)
+			end)
+			sentCount += 1
+			task.wait(0.12)
+		end
+	end
+
+	setStatus("Fired to " .. tostring(sentCount) .. " players", THEME.GreenMain)
+end
+
+local loopActive = false
+
+btnCuffAll.MouseButton1Click:Connect(function()
+	executeCuffAll()
+end)
+
+btnLoopAll.MouseButton1Click:Connect(function()
+	loopActive = not loopActive
+	if loopActive then
+		loopText.Text = "LOOP CUFF ALL: ON"
+		loopIcon.Image = ICONS.check
+		btnLoopAll.BackgroundColor3 = THEME.GreenMain
+		loopHolder.BackgroundColor3 = THEME.GreenLip
+		setStatus("Loop Cuff All is ON", THEME.GreenMain)
+	else
+		loopText.Text = "LOOP CUFF ALL: OFF"
+		loopIcon.Image = ICONS.refreshcw
+		btnLoopAll.BackgroundColor3 = THEME.GrayBtn
+		loopHolder.BackgroundColor3 = THEME.GrayLip
+		setStatus("Loop Cuff All is OFF", THEME.TextSub)
+	end
+end)
+
+btnUnCuff.MouseButton1Click:Connect(function()
+	local remote = getCuffRemote()
+	if not remote then
+		setStatus("freecuff not found", THEME.RedMain)
+		return
+	end
+
+	pcall(function()
+		remote:FireServer("UnCuff")
+	end)
+	setStatus("UnCuff sent", THEME.TextMain)
+end)
+
+task.spawn(function()
+	while true do
+		if loopActive then
+			executeCuffAll()
+			task.wait(1.35)
+		else
+			task.wait(0.25)
+		end
+	end
+end)

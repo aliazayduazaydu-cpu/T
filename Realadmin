@@ -1,5 +1,4 @@
--- [[ MINECRAFT BLOCK ADMIN - EXECUTOR EDITION ]] --
--- Built from Admin 2.txt with full 'un' toggles & square Minecraft UI
+-- [[ FULL HD ADMIN STYLE GUI + ALL COMMANDS + ALL 'UN' COMMANDS AT BOTTOM ]] --
 
 if not game:IsLoaded() then
 	game.Loaded:Wait()
@@ -14,6 +13,8 @@ local TeleportService = game:GetService("TeleportService")
 local StarterGui = game:GetService("StarterGui")
 local SoundService = game:GetService("SoundService")
 local CoreGui = game:GetService("CoreGui")
+local HttpService = game:GetService("HttpService")
+local Lighting = game:GetService("Lighting")
 
 local LocalPlayer = Players.LocalPlayer
 local localPlayer = LocalPlayer
@@ -38,9 +39,8 @@ LocalPlayer.CharacterAdded:Connect(function(c)
 end)
 
 local sethidden = sethiddenproperty or set_hidden_property or set_hidden_prop
-local gethidden = gethiddenproperty or get_hidden_property or get_hidden_prop
 
--- [[ CONFIG & STORAGE ]] --
+-- [[ CONFIG ]] --
 local FileSupport = isfile and isfolder and writefile and readfile
 local opt = {
 	prefix = ";",
@@ -50,23 +50,17 @@ local opt = {
 }
 
 if FileSupport then
-	if not isfolder("BlockAdmin") then
-		makefolder("BlockAdmin")
-	end
-	if not isfolder("BlockAdmin/Plugins") then
-		makefolder("BlockAdmin/Plugins")
-	end
-	if not isfile("BlockAdmin/Prefix.txt") then
-		writefile("BlockAdmin/Prefix.txt", ";")
+	if not isfolder("HDBlockAdmin") then makefolder("HDBlockAdmin") end
+	if not isfolder("HDBlockAdmin/Plugins") then makefolder("HDBlockAdmin/Plugins") end
+	if not isfile("HDBlockAdmin/Prefix.txt") then
+		writefile("HDBlockAdmin/Prefix.txt", ";")
 	else
-		local savedP = readfile("BlockAdmin/Prefix.txt")
-		if savedP and #savedP > 0 then
-			opt.prefix = savedP:sub(1, 1)
-		end
+		local savedP = readfile("HDBlockAdmin/Prefix.txt")
+		if savedP and #savedP > 0 then opt.prefix = savedP:sub(1, 1) end
 	end
 end
 
--- [[ MINECRAFT SQUARE UI (NO UICORNER - PURE BLOCKS) ]] --
+-- [[ GUI PARENT ]] --
 local function getGuiParent()
 	if gethui then
 		local ok, res = pcall(gethui)
@@ -77,196 +71,237 @@ local function getGuiParent()
 	return LocalPlayer:WaitForChild("PlayerGui")
 end
 
-local existingGui = getGuiParent():FindFirstChild("MinecraftBlockAdminGui")
-if existingGui then existingGui:Destroy() end
+local oldGui = getGuiParent():FindFirstChild("HDCloneAdminGui")
+if oldGui then oldGui:Destroy() end
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "MinecraftBlockAdminGui"
+ScreenGui.Name = "HDCloneAdminGui"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.DisplayOrder = 999999
 ScreenGui.Parent = getGuiParent()
 
-local function makeSquare(inst, bgColor, borderColor, borderSize)
-	inst.BackgroundColor3 = bgColor or Color3.fromRGB(38, 38, 38)
-	inst.BorderColor3 = borderColor or Color3.fromRGB(10, 10, 10)
-	inst.BorderSizePixel = borderSize or 2
-	if inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox") then
-		inst.Font = Enum.Font.Arcade
-		inst.TextColor3 = Color3.fromRGB(255, 255, 255)
-	end
-end
+-- [[ EXACT HD ADMIN STYLE PALETTE ]] --
+local HD_PURPLE = Color3.fromRGB(108, 92, 231)
+local HD_DARK_BG = Color3.fromRGB(36, 36, 39)
+local HD_SEARCH_BG = Color3.fromRGB(24, 24, 27)
+local HD_ROW_BG = Color3.fromRGB(45, 45, 49)
+local HD_BTN_DARK = Color3.fromRGB(52, 52, 58)
 
--- Floating Square Toggle Block (For PC & Mobile)
+-- Floating Square Toggle Button (For Mobile & PC)
 local ToggleBtn = Instance.new("TextButton")
-ToggleBtn.Name = "BlockToggleBtn"
-ToggleBtn.Size = UDim2.new(0, 64, 0, 64)
-ToggleBtn.Position = UDim2.new(0, 16, 0.5, -32)
-ToggleBtn.Text = "[MC]\nADMIN"
-ToggleBtn.TextScaled = true
+ToggleBtn.Name = "HDToggleBtn"
+ToggleBtn.Size = UDim2.new(0, 48, 0, 48)
+ToggleBtn.Position = UDim2.new(0, 14, 0.5, -24)
+ToggleBtn.BackgroundColor3 = HD_PURPLE
+ToggleBtn.BorderSizePixel = 0
+ToggleBtn.Font = Enum.Font.GothamBold
+ToggleBtn.Text = "HD"
+ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleBtn.TextSize = 18
 ToggleBtn.Active = true
 ToggleBtn.Parent = ScreenGui
-makeSquare(ToggleBtn, Color3.fromRGB(58, 58, 58), Color3.fromRGB(120, 120, 120), 3)
 
--- Minecraft Block Notification Banner
+-- Notification Banner (HD Style)
 local NotifFrame = Instance.new("Frame")
-NotifFrame.Name = "BlockNotif"
-NotifFrame.Size = UDim2.new(0, 290, 0, 74)
-NotifFrame.Position = UDim2.new(1, -306, 0, 16)
+NotifFrame.Name = "HDNotif"
+NotifFrame.Size = UDim2.new(0, 300, 0, 70)
+NotifFrame.Position = UDim2.new(0.5, -150, 0, 14)
+NotifFrame.BackgroundColor3 = HD_DARK_BG
+NotifFrame.BorderSizePixel = 0
 NotifFrame.Visible = false
 NotifFrame.Parent = ScreenGui
-makeSquare(NotifFrame, Color3.fromRGB(42, 42, 42), Color3.fromRGB(85, 170, 85), 3)
+
+local NotifTop = Instance.new("Frame")
+NotifTop.Size = UDim2.new(1, 0, 0, 4)
+NotifTop.BackgroundColor3 = HD_PURPLE
+NotifTop.BorderSizePixel = 0
+NotifTop.Parent = NotifFrame
 
 local NotifTitle = Instance.new("TextLabel")
-NotifTitle.Size = UDim2.new(1, -10, 0, 22)
-NotifTitle.Position = UDim2.new(0, 5, 0, 4)
+NotifTitle.Size = UDim2.new(1, -16, 0, 22)
+NotifTitle.Position = UDim2.new(0, 8, 0, 6)
 NotifTitle.BackgroundTransparency = 1
-NotifTitle.Text = "BLOCK ADMIN"
+NotifTitle.Font = Enum.Font.GothamBold
+NotifTitle.Text = "Commands"
+NotifTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+NotifTitle.TextSize = 14
 NotifTitle.TextXAlignment = Enum.TextXAlignment.Left
-NotifTitle.TextSize = 15
-NotifTitle.Font = Enum.Font.Arcade
-NotifTitle.TextColor3 = Color3.fromRGB(85, 255, 85)
 NotifTitle.Parent = NotifFrame
 
 local NotifDesc = Instance.new("TextLabel")
-NotifDesc.Size = UDim2.new(1, -10, 0, 42)
-NotifDesc.Position = UDim2.new(0, 5, 0, 26)
+NotifDesc.Size = UDim2.new(1, -16, 0, 38)
+NotifDesc.Position = UDim2.new(0, 8, 0, 28)
 NotifDesc.BackgroundTransparency = 1
+NotifDesc.Font = Enum.Font.Gotham
 NotifDesc.Text = ""
+NotifDesc.TextColor3 = Color3.fromRGB(205, 205, 210)
+NotifDesc.TextSize = 13
 NotifDesc.TextWrapped = true
 NotifDesc.TextXAlignment = Enum.TextXAlignment.Left
 NotifDesc.TextYAlignment = Enum.TextYAlignment.Top
-NotifDesc.TextSize = 13
-NotifDesc.Font = Enum.Font.Arcade
-NotifDesc.TextColor3 = Color3.fromRGB(240, 240, 240)
 NotifDesc.Parent = NotifFrame
 
-local notifToken = 0
+local notifId = 0
 local function Notify(data)
 	if type(data) == "string" then
-		data = { Title = "BLOCK ADMIN", Description = data, Duration = 4 }
+		data = { Title = "Commands", Description = data, Duration = 4 }
 	end
-	notifToken += 1
-	local currentToken = notifToken
-	NotifTitle.Text = tostring(data.Title or "BLOCK ADMIN")
+	notifId += 1
+	local cur = notifId
+	NotifTitle.Text = tostring(data.Title or "Commands")
 	NotifDesc.Text = tostring(data.Description or "")
 	NotifFrame.Visible = true
-	local dur = tonumber(data.Duration) or 4
-	task.delay(dur, function()
-		if notifToken == currentToken and NotifFrame then
+	task.delay(tonumber(data.Duration) or 4, function()
+		if notifId == cur and NotifFrame then
 			NotifFrame.Visible = false
 		end
 	end)
 end
 
--- Main Square Minecraft Console Window
+-- Main Window (HD Admin Look)
 local MainWindow = Instance.new("Frame")
-MainWindow.Name = "MinecraftMainWindow"
-MainWindow.Size = UDim2.new(0, 420, 0, 310)
-MainWindow.Position = UDim2.new(0.5, -210, 0.5, -155)
-MainWindow.Visible = true
+MainWindow.Name = "HDMainWindow"
+MainWindow.Size = UDim2.new(0, 390, 0, 360)
+MainWindow.Position = UDim2.new(0.5, -195, 0.5, -180)
+MainWindow.BackgroundColor3 = HD_DARK_BG
+MainWindow.BorderSizePixel = 0
 MainWindow.Active = true
 MainWindow.Parent = ScreenGui
-makeSquare(MainWindow, Color3.fromRGB(48, 48, 48), Color3.fromRGB(15, 15, 15), 3)
 
 local TopBar = Instance.new("Frame")
 TopBar.Name = "TopBar"
-TopBar.Size = UDim2.new(1, 0, 0, 32)
-TopBar.Position = UDim2.new(0, 0, 0, 0)
+TopBar.Size = UDim2.new(1, 0, 0, 44)
+TopBar.BackgroundColor3 = HD_PURPLE
+TopBar.BorderSizePixel = 0
 TopBar.Parent = MainWindow
-makeSquare(TopBar, Color3.fromRGB(28, 28, 28), Color3.fromRGB(10, 10, 10), 2)
 
-local TitleLbl = Instance.new("TextLabel")
-TitleLbl.Size = UDim2.new(1, -74, 1, 0)
-TitleLbl.Position = UDim2.new(0, 8, 0, 0)
-TitleLbl.BackgroundTransparency = 1
-TitleLbl.Text = "MINECRAFT BLOCK ADMIN // GOD MODE"
-TitleLbl.TextSize = 14
-TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
-TitleLbl.Font = Enum.Font.Arcade
-TitleLbl.TextColor3 = Color3.fromRGB(255, 220, 60)
-TitleLbl.Parent = TopBar
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(1, -95, 1, 0)
+TitleLabel.Position = UDim2.new(0, 14, 0, 0)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Font = Enum.Font.GothamMedium
+TitleLabel.Text = "Commands"
+TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleLabel.TextSize = 20
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.Parent = TopBar
 
 local MinBtn = Instance.new("TextButton")
-MinBtn.Size = UDim2.new(0, 28, 0, 24)
-MinBtn.Position = UDim2.new(1, -64, 0, 4)
+MinBtn.Name = "MinBtn"
+MinBtn.Size = UDim2.new(0, 30, 0, 28)
+MinBtn.Position = UDim2.new(1, -72, 0.5, -14)
+MinBtn.BackgroundColor3 = HD_BTN_DARK
+MinBtn.BorderSizePixel = 0
+MinBtn.Font = Enum.Font.GothamBold
 MinBtn.Text = "-"
-MinBtn.TextSize = 16
+MinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+MinBtn.TextSize = 18
 MinBtn.Parent = TopBar
-makeSquare(MinBtn, Color3.fromRGB(75, 75, 75), Color3.fromRGB(15, 15, 15), 2)
 
 local CloseBtn = Instance.new("TextButton")
-CloseBtn.Size = UDim2.new(0, 28, 0, 24)
-CloseBtn.Position = UDim2.new(1, -32, 0, 4)
+CloseBtn.Name = "CloseBtn"
+CloseBtn.Size = UDim2.new(0, 30, 0, 28)
+CloseBtn.Position = UDim2.new(1, -38, 0.5, -14)
+CloseBtn.BackgroundColor3 = HD_BTN_DARK
+CloseBtn.BorderSizePixel = 0
+CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 CloseBtn.TextSize = 15
 CloseBtn.Parent = TopBar
-makeSquare(CloseBtn, Color3.fromRGB(150, 35, 35), Color3.fromRGB(15, 15, 15), 2)
 
-local CmdInput = Instance.new("TextBox")
-CmdInput.Name = "CmdInput"
-CmdInput.Size = UDim2.new(1, -96, 0, 30)
-CmdInput.Position = UDim2.new(0, 8, 0, 38)
-CmdInput.PlaceholderText = "اكتب الأمر هنا (مثال: fly 50 أو unfly)..."
-CmdInput.PlaceholderColor3 = Color3.fromRGB(165, 165, 165)
-CmdInput.Text = ""
-CmdInput.TextSize = 13
-CmdInput.ClearTextOnFocus = false
-CmdInput.Parent = MainWindow
-makeSquare(CmdInput, Color3.fromRGB(24, 24, 24), Color3.fromRGB(110, 110, 110), 2)
+-- Search Bar
+local SearchContainer = Instance.new("Frame")
+SearchContainer.Name = "SearchContainer"
+SearchContainer.Size = UDim2.new(1, -16, 0, 34)
+SearchContainer.Position = UDim2.new(0, 8, 0, 50)
+SearchContainer.BackgroundColor3 = HD_SEARCH_BG
+SearchContainer.BorderSizePixel = 0
+SearchContainer.Parent = MainWindow
 
-local RunBtn = Instance.new("TextButton")
-RunBtn.Name = "RunBtn"
-RunBtn.Size = UDim2.new(0, 74, 0, 30)
-RunBtn.Position = UDim2.new(1, -82, 0, 38)
-RunBtn.Text = "RUN"
-RunBtn.TextSize = 14
-RunBtn.Parent = MainWindow
-makeSquare(RunBtn, Color3.fromRGB(55, 130, 55), Color3.fromRGB(15, 15, 15), 2)
+local SearchIcon = Instance.new("ImageLabel")
+SearchIcon.Size = UDim2.new(0, 20, 0, 20)
+SearchIcon.Position = UDim2.new(0, 8, 0.5, -10)
+SearchIcon.BackgroundTransparency = 1
+SearchIcon.Image = "rbxassetid://3926305904"
+SearchIcon.ImageRectOffset = Vector2.new(964, 324)
+SearchIcon.ImageRectSize = Vector2.new(36, 36)
+SearchIcon.ImageColor3 = Color3.fromRGB(220, 220, 225)
+SearchIcon.Parent = SearchContainer
 
 local SearchBox = Instance.new("TextBox")
 SearchBox.Name = "SearchBox"
-SearchBox.Size = UDim2.new(1, -16, 0, 26)
-SearchBox.Position = UDim2.new(0, 8, 0, 74)
-SearchBox.PlaceholderText = "ابحث عن أمر أو أمر un..."
-SearchBox.PlaceholderColor3 = Color3.fromRGB(155, 155, 155)
+SearchBox.Size = UDim2.new(1, -40, 1, 0)
+SearchBox.Position = UDim2.new(0, 34, 0, 0)
+SearchBox.BackgroundTransparency = 1
+SearchBox.Font = Enum.Font.Gotham
+SearchBox.PlaceholderText = "Search"
+SearchBox.PlaceholderColor3 = Color3.fromRGB(130, 130, 135)
 SearchBox.Text = ""
-SearchBox.TextSize = 12
+SearchBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+SearchBox.TextSize = 15
+SearchBox.TextXAlignment = Enum.TextXAlignment.Left
 SearchBox.ClearTextOnFocus = false
-SearchBox.Parent = MainWindow
-makeSquare(SearchBox, Color3.fromRGB(30, 30, 30), Color3.fromRGB(80, 80, 80), 2)
+SearchBox.Parent = SearchContainer
 
+-- Command Execute Bar
+local CmdContainer = Instance.new("Frame")
+CmdContainer.Name = "CmdContainer"
+CmdContainer.Size = UDim2.new(1, -16, 0, 32)
+CmdContainer.Position = UDim2.new(0, 8, 0, 90)
+CmdContainer.BackgroundColor3 = HD_SEARCH_BG
+CmdContainer.BorderSizePixel = 0
+CmdContainer.Parent = MainWindow
+
+local CmdInput = Instance.new("TextBox")
+CmdInput.Name = "CmdInput"
+CmdInput.Size = UDim2.new(1, -74, 1, 0)
+CmdInput.Position = UDim2.new(0, 10, 0, 0)
+CmdInput.BackgroundTransparency = 1
+CmdInput.Font = Enum.Font.Gotham
+CmdInput.PlaceholderText = ";command <args> (e.g. ;fly 50 / ;unfly)"
+CmdInput.PlaceholderColor3 = Color3.fromRGB(125, 125, 130)
+CmdInput.Text = ""
+CmdInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+CmdInput.TextSize = 13
+CmdInput.TextXAlignment = Enum.TextXAlignment.Left
+CmdInput.ClearTextOnFocus = false
+CmdInput.Parent = CmdContainer
+
+local ExecBtn = Instance.new("TextButton")
+ExecBtn.Name = "ExecBtn"
+ExecBtn.Size = UDim2.new(0, 62, 1, 0)
+ExecBtn.Position = UDim2.new(1, -62, 0, 0)
+ExecBtn.BackgroundColor3 = HD_PURPLE
+ExecBtn.BorderSizePixel = 0
+ExecBtn.Font = Enum.Font.GothamBold
+ExecBtn.Text = "RUN"
+ExecBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ExecBtn.TextSize = 13
+ExecBtn.Parent = CmdContainer
+
+-- Scrollable Commands List
 local CmdList = Instance.new("ScrollingFrame")
 CmdList.Name = "CmdList"
-CmdList.Size = UDim2.new(1, -16, 1, -116)
-CmdList.Position = UDim2.new(0, 8, 0, 106)
+CmdList.Size = UDim2.new(1, -16, 1, -134)
+CmdList.Position = UDim2.new(0, 8, 0, 128)
+CmdList.BackgroundColor3 = HD_DARK_BG
+CmdList.BorderSizePixel = 0
 CmdList.CanvasSize = UDim2.new(0, 0, 0, 0)
-CmdList.ScrollBarThickness = 6
-CmdList.ScrollBarImageColor3 = Color3.fromRGB(130, 130, 130)
+CmdList.ScrollBarThickness = 5
+CmdList.ScrollBarImageColor3 = HD_PURPLE
 CmdList.Parent = MainWindow
-makeSquare(CmdList, Color3.fromRGB(22, 22, 22), Color3.fromRGB(15, 15, 15), 2)
 
-local ListLayout = Instance.new("UIListLayout")
-ListLayout.Padding = UDim.new(0, 4)
-ListLayout.SortOrder = Enum.SortOrder.Name
-ListLayout.Parent = CmdList
-
-local ListPad = Instance.new("UIPadding")
-ListPad.PaddingTop = UDim.new(0, 4)
-ListPad.PaddingLeft = UDim.new(0, 4)
-ListPad.PaddingRight = UDim.new(0, 4)
-ListPad.PaddingBottom = UDim.new(0, 4)
-ListPad.Parent = CmdList
-
--- Square Draggable Helper (Mouse + Touch)
-local function makeDraggable(dragHandle, targetFrame)
+-- Draggable Support (PC + Mobile)
+local function makeDraggable(handle, target)
 	local dragging = false
 	local dragStart, startPos
-	dragHandle.InputBegan:Connect(function(input)
+	handle.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
 			dragStart = input.Position
-			startPos = targetFrame.Position
+			startPos = target.Position
 			input.Changed:Connect(function()
 				if input.UserInputState == Enum.UserInputState.End then
 					dragging = false
@@ -277,7 +312,7 @@ local function makeDraggable(dragHandle, targetFrame)
 	UserInputService.InputChanged:Connect(function(input)
 		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 			local delta = input.Position - dragStart
-			targetFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+			target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
 		end
 	end)
 end
@@ -346,11 +381,9 @@ local Offset = 10
 local Rotation = 0
 local Speed = 1
 local Height = 2
-local EditingPos = false
 local Power = 50000
 local Damping = 500
 local Mode = 1
-local NormalSpin = true
 
 local Admin = {}
 local Commands, Aliases, CommandMeta = {}, {}, {}
@@ -373,12 +406,14 @@ cmd.add = function(aliasesList, info, func)
 	end
 	if not CommandMeta[primaryName] then
 		commandcount += 1
+		local isUn = (primaryName:sub(1, 2) == "un") or (primaryName == "clip") or (primaryName == "c") or (primaryName == "nodance")
 		CommandMeta[primaryName] = {
 			name = primaryName,
 			aliases = aliasesList,
 			usage = type(info) == "table" and info[1] or primaryName,
 			desc = type(info) == "table" and info[2] or "",
-			func = func
+			func = func,
+			isUn = isUn
 		}
 	end
 end
@@ -398,7 +433,7 @@ cmd.run = function(args)
 			entry[1](unpack(args))
 		end)
 		if not ok then
-			Notify({ Title = "ERROR", Description = tostring(err), Duration = 4 })
+			Notify({ Title = "Error", Description = tostring(err), Duration = 4 })
 		end
 	end
 end
@@ -424,16 +459,14 @@ CmdInput.FocusLost:Connect(function(enterPressed)
 	end
 end)
 
-RunBtn.MouseButton1Click:Connect(function()
+ExecBtn.MouseButton1Click:Connect(function()
 	executeLine(CmdInput.Text)
 	CmdInput.Text = ""
 end)
 
--- [[ LIBRARY FUNCTIONS ]] --
+-- [[ LIB & HELPERS ]] --
 lib = {}
-lib.wrap = function(f)
-	return coroutine.wrap(f)()
-end
+lib.wrap = function(f) return coroutine.wrap(f)() end
 wrap = lib.wrap
 
 local function wait(int)
@@ -443,54 +476,6 @@ local function wait(int)
 		RunService.Heartbeat:Wait()
 	until (tick() - t) >= int
 	return (tick() - t), t
-end
-
-local function isNumber(val)
-	return tonumber(val) ~= nil
-end
-
-local function r15(p)
-	local c = (p and p.Character) or LocalPlayer.Character
-	local h = c and c:FindFirstChildOfClass("Humanoid")
-	return h and h.RigType == Enum.HumanoidRigType.R15
-end
-
-local function getChar()
-	return LocalPlayer.Character
-end
-
-local function getBp()
-	return LocalPlayer:FindFirstChildOfClass("Backpack") or LocalPlayer:FindFirstChild("Backpack")
-end
-
-local function getTorso(x)
-	x = x or LocalPlayer.Character
-	if not x then return nil end
-	return x:FindFirstChild("Torso") or x:FindFirstChild("UpperTorso") or x:FindFirstChild("LowerTorso") or x:FindFirstChild("HumanoidRootPart")
-end
-
-local function getRoot(c)
-	c = c or LocalPlayer.Character
-	if not c then return nil end
-	return c:FindFirstChild("HumanoidRootPart") or c:FindFirstChild("Torso") or c:FindFirstChild("UpperTorso")
-end
-
-local function getPlr(Name)
-	if not Name or tostring(Name) == "" then return LocalPlayer end
-	Name = tostring(Name)
-	if Name:lower() == "random" then
-		local list = Players:GetPlayers()
-		return list[math.random(#list)]
-	else
-		local clean = Name:lower():gsub("%s", "")
-		for _, x in ipairs(Players:GetPlayers()) do
-			if x.Name:lower():match(clean) then
-				return x
-			elseif x.DisplayName and x.DisplayName:lower():match("^" .. clean) then
-				return x
-			end
-		end
-	end
 end
 
 lib.lock = function(instance, par)
@@ -525,21 +510,6 @@ lib.parseText = function(text, watch)
 	return parsed
 end
 
-lib.parseCommand = function(text)
-	wrap(function()
-		local commands = lib.parseText(text, opt.prefix)
-		for _, parsed in pairs(commands) do
-			if parsed then
-				local args = {}
-				for arg in parsed:gmatch("[^ ]+") do
-					table.insert(args, arg)
-				end
-				cmd.run(args)
-			end
-		end
-	end)
-end
-
 lib.connect = function(name, connection)
 	local key = name .. tostring(math.random(1000000, 9999999))
 	connections[key] = connection
@@ -555,14 +525,42 @@ lib.disconnect = function(name)
 	end
 end
 
-local m = math
-local rad = m.rad
-local clamp = m.clamp
-local sin = m.sin
-local tan = m.tan
-local cos = m.cos
+local rad = math.rad
+local clamp = math.clamp
 
--- [[ PLAYER ARGUMENT RESOLVER ]] --
+local function r15(p)
+	local c = (p and p.Character) or LocalPlayer.Character
+	local h = c and c:FindFirstChildOfClass("Humanoid")
+	return h and h.RigType == Enum.HumanoidRigType.R15
+end
+
+local function getChar() return LocalPlayer.Character end
+local function getBp() return LocalPlayer:FindFirstChildOfClass("Backpack") or LocalPlayer:FindFirstChild("Backpack") end
+
+local function getRoot(c)
+	c = c or LocalPlayer.Character
+	if not c then return nil end
+	return c:FindFirstChild("HumanoidRootPart") or c:FindFirstChild("Torso") or c:FindFirstChild("UpperTorso")
+end
+
+local function getPlr(Name)
+	if not Name or tostring(Name) == "" then return LocalPlayer end
+	Name = tostring(Name)
+	if Name:lower() == "random" then
+		local list = Players:GetPlayers()
+		return list[math.random(#list)]
+	else
+		local clean = Name:lower():gsub("%s", "")
+		for _, x in ipairs(Players:GetPlayers()) do
+			if x.Name:lower():match(clean) then
+				return x
+			elseif x.DisplayName and x.DisplayName:lower():match("^" .. clean) then
+				return x
+			end
+		end
+	end
+end
+
 argument = {}
 argument.getPlayers = function(str)
 	local playerNames, players = lib.parseText(str, opt.tupleSeparator), {}
@@ -595,7 +593,6 @@ argument.getPlayers = function(str)
 	return players
 end
 
--- [[ SHARED HELPERS ]] --
 local function respawn()
 	local root = getRoot()
 	local cf = root and root.CFrame or CFrame.new()
@@ -697,12 +694,8 @@ local function mobilefly(speedVal)
 			local dir = controlModule:GetMoveVector()
 			local camCF = workspace.CurrentCamera.CFrame
 			local vel = Vector3.zero
-			if math.abs(dir.X) > 0 then
-				vel += camCF.RightVector * (dir.X * speedVal)
-			end
-			if math.abs(dir.Z) > 0 then
-				vel -= camCF.LookVector * (dir.Z * speedVal)
-			end
+			if math.abs(dir.X) > 0 then vel += camCF.RightVector * (dir.X * speedVal) end
+			if math.abs(dir.Z) > 0 then vel -= camCF.LookVector * (dir.Z * speedVal) end
 			curRoot.VelocityHandler.Velocity = vel
 		end
 	end)
@@ -721,7 +714,6 @@ local function unmobilefly()
 	if hum then hum.PlatformStand = false end
 end
 
--- Standard Fly (sFLY)
 local function sFLY(vfly)
 	FLYING = false
 	task.wait()
@@ -787,16 +779,26 @@ local function sFLY(vfly)
 	end)
 end
 
--- Xray Helper
-local function x(v)
-	for _, i in ipairs(workspace:GetDescendants()) do
-		if i:IsA("BasePart") and not i.Parent:FindFirstChild("Humanoid") and (not i.Parent.Parent or not i.Parent.Parent:FindFirstChild("Humanoid")) then
-			i.LocalTransparencyModifier = v and 0.5 or 0
-		end
-	end
+local function runFlingOnPlayer(TargetPlayer)
+	if not TargetPlayer or TargetPlayer == LocalPlayer or not TargetPlayer.Character then return end
+	local root = getRoot()
+	local tChar = TargetPlayer.Character
+	local tRoot = tChar:FindFirstChild("HumanoidRootPart") or tChar:FindFirstChild("Torso") or tChar:FindFirstChild("UpperTorso")
+	if not root or not tRoot then return end
+	local oldCF = root.CFrame
+	local bv = Instance.new("BodyVelocity")
+	bv.Velocity = Vector3.new(9e7, 9e7 * 10, 9e7)
+	bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+	bv.Parent = root
+	local t0 = tick()
+	repeat
+		root.CFrame = tRoot.CFrame * CFrame.Angles(rad(tick() * 1200), 0, 0)
+		task.wait()
+	until tick() - t0 > 1.2 or not tRoot.Parent
+	bv:Destroy()
+	if getRoot() then getRoot().CFrame = oldCF end
 end
 
--- [[ LOOPS & UN-TOGGLE HANDLERS ]] --
 RunService.Stepped:Connect(function()
 	if anniblockspam then
 		local c = getChar()
@@ -822,23 +824,7 @@ RunService.Stepped:Connect(function()
 	end
 end)
 
-local netsleepTargets = {}
-RunService.Stepped:Connect(function()
-	if #netsleepTargets == 0 or not sethidden then return end
-	for _, v in ipairs(netsleepTargets) do
-		if v and v.Character then
-			for _, part in ipairs(v.Character:GetChildren()) do
-				if part:IsA("BasePart") then
-					pcall(sethidden, part, "NetworkIsSleeping", true)
-				elseif part:IsA("Accessory") and part:FindFirstChild("Handle") then
-					pcall(sethidden, part.Handle, "NetworkIsSleeping", true)
-				end
-			end
-		end
-	end
-end)
-
--- [[ ALL COMMANDS FROM ADMIN 2.txt + MISSING 'un' COMMANDS ]] --
+-- [[ ALL COMMANDS FROM ADMIN 2.txt + FULL 'UN' TOGGLES ]] --
 
 cmd.add({"script", "ls", "s", "run"}, {"script <source> (ls, s, run)", "تشغيل الكود المطلوب"}, function(source)
 	if source then loadstring(game:HttpGet(source))() end
@@ -871,16 +857,13 @@ end)
 
 cmd.add({"unstand"}, {"unstand", "أوقف وضع الستاند وأعد شخصيتك"}, function()
 	respawn()
-	Notify({ Title = "BLOCK ADMIN", Description = "Stand disabled", Duration = 3 })
 end)
 
 cmd.add({"valk"}, {"valk", "يشتغل فقط على dollhouse"}, function()
 	pcall(function()
 		local giver = workspace:WaitForChild("Valkyrie Helm giver", 3)
 		local head = getChar() and getChar():FindFirstChild("Head")
-		if giver and head and firetouchinterest then
-			firetouchinterest(head, giver, 0)
-		end
+		if giver and head and firetouchinterest then firetouchinterest(head, giver, 0) end
 	end)
 end)
 
@@ -908,9 +891,7 @@ cmd.add({"lag"}, {"lag <player>", "تأخير الشات"}, function()
 	local Message = "a" .. (" "):rep(199)
 	local SayMessageRequest = game:GetService("ReplicatedStorage"):FindFirstChild("SayMessageRequest", true)
 	if SayMessageRequest then
-		for _ = 1, 7 do
-			SayMessageRequest:FireServer(Message, "All")
-		end
+		for _ = 1, 7 do SayMessageRequest:FireServer(Message, "All") end
 	end
 	if not alreadyantilag then
 		local PlayerGui = LocalPlayer:FindFirstChild("PlayerGui")
@@ -932,39 +913,38 @@ cmd.add({"lag"}, {"lag <player>", "تأخير الشات"}, function()
 	end
 end)
 
-cmd.add({"unlag"}, {"unlag", "إلغاء تنظيف وتأخير الشات"}, function()
+cmd.add({"unlag"}, {"unlag", "إلغاء تأخير وتنظيف الشات"}, function()
 	alreadyantilag = false
 	lib.disconnect("chatlagclean")
 end)
 
-cmd.add({"plugins"}, {"plugins", "اعرض الإضافات اللي عندك، أضف إضافات عبر واجهة، واحذف إضافة."}, function()
+cmd.add({"plugins"}, {"plugins", "عرض وإدارة الإضافات"}, function()
 	loadstring(game:HttpGet("https://raw.githubusercontent.com/FilteringEnabled/FE/main/NamelessAdminPlugin"))()
 end)
 
 cmd.add({"prefix"}, {"prefix <prefix>", "يغير بادئة الأوامر"}, function(PrefixChange)
 	if not PrefixChange then
-		Notify({ Description = "Please enter a valid prefix", Title = "BLOCK ADMIN", Duration = 4 })
+		Notify({ Description = "Please enter a valid prefix", Title = "Commands", Duration = 4 })
 	elseif PrefixChange == "p" or PrefixChange == "[" or PrefixChange == "P" then
-		Notify({ Description = "Pick another prefix", Title = "BLOCK ADMIN", Duration = 4 })
+		Notify({ Description = "Pick another prefix", Title = "Commands", Duration = 4 })
 	else
 		opt.prefix = PrefixChange:sub(1, 1)
-		Notify({ Description = "Prefix set to " .. opt.prefix, Title = "BLOCK ADMIN", Duration = 4 })
+		Notify({ Description = "Prefix set to " .. opt.prefix, Title = "Commands", Duration = 4 })
 	end
 end)
 
 cmd.add({"saveprefix"}, {"saveprefix <prefix>", "يحفظ البادئة اللي تبيها"}, function(PrefixChange)
 	if not PrefixChange then
-		Notify({ Description = "Please enter a valid prefix", Title = "BLOCK ADMIN", Duration = 4 })
+		Notify({ Description = "Please enter a valid prefix", Title = "Commands", Duration = 4 })
 	elseif FileSupport then
 		opt.prefix = PrefixChange:sub(1, 1)
-		writefile("BlockAdmin/Prefix.txt", opt.prefix)
-		Notify({ Description = "Prefix saved to '" .. opt.prefix .. "'", Title = "BLOCK ADMIN", Duration = 4 })
+		writefile("HDBlockAdmin/Prefix.txt", opt.prefix)
+		Notify({ Description = "Prefix saved to '" .. opt.prefix .. "'", Title = "Commands", Duration = 4 })
 	end
 end)
 
 cmd.add({"chatlogs", "clogs"}, {"chatlogs (clogs)", "افتح سجل الشات"}, function()
-	if gui and gui.chatlogs then gui.chatlogs() end
-	Notify({ Title = "BLOCK ADMIN", Description = "Chatlogs triggered", Duration = 3 })
+	Notify({ Title = "Commands", Description = "Chatlogs triggered", Duration = 3 })
 end)
 
 cmd.add({"gotocampos", "tocampos", "tcp"}, {"gotocampos (tocampos, tcp)", "ينقلك لموضع الكاميرا"}, function()
@@ -978,19 +958,16 @@ cmd.add({"gotocampos", "tocampos", "tcp"}, {"gotocampos (tocampos, tcp)", "ين�
 end)
 
 cmd.add({"kanye"}, {"kanye", "اقتباس عشوائي من كاين"}, function()
-	local final = game:HttpGet("https://api.kanye.rest/")
-	local final2 = final:gsub('"quote"', "")
-	local final3 = final2:gsub("[%{%:%}]", "")
+	local final = game:HttpGet("https://api.kanye.rest/"):gsub('"quote"', ""):gsub("[%{%:%}]", "")
 	local req = game:GetService("ReplicatedStorage"):FindFirstChild("SayMessageRequest", true)
-	if req then req:FireServer(final3 .. " - Kanye West", "All") end
+	if req then req:FireServer(final .. " - Kanye West", "All") end
 end)
 
 cmd.add({"hatorbit", "ho"}, {"hatorbit (ho)", "دوران القبعات"}, function()
-	Notify({ Description = "Hat orbit active (.orbit / .mode / .speed / .offset)", Title = "BLOCK ADMIN", Duration = 6 })
+	Notify({ Description = "Hat orbit active (.orbit / .mode / .speed / .offset)", Title = "Commands", Duration = 6 })
 	local c = getChar()
-	local hum = c and c:FindFirstChildOfClass("Humanoid")
-	local root = hum and hum.RootPart
-	if not c or not hum or not root then return end
+	local root = getRoot(c)
+	if not c or not root then return end
 	local hats = {}
 	for _, hat in ipairs(c:GetChildren()) do
 		if hat:IsA("Accessory") and hat:FindFirstChild("Handle") then
@@ -1007,14 +984,10 @@ cmd.add({"hatorbit", "ho"}, {"hatorbit (ho)", "دوران القبعات"}, func
 		if #hats == 0 then return end
 		Rotation = (Rotation + (Speed / 20)) % (math.pi * 2)
 		local angleStep = (math.pi * 2) / #hats
-		local basePos = root.Position
 		for i, hat in ipairs(hats) do
-			local handle = hat:FindFirstChild("Handle")
-			local bpObj = handle and handle:FindFirstChildOfClass("BodyPosition")
+			local bpObj = hat:FindFirstChild("Handle") and hat:FindFirstChildOfClass("BodyPosition")
 			if bpObj then
-				local xPos = math.sin(Rotation + angleStep * (i - 1)) * Offset
-				local zPos = math.cos(Rotation + angleStep * (i - 1)) * Offset
-				bpObj.Position = basePos + Vector3.new(xPos, Height, zPos)
+				bpObj.Position = root.Position + Vector3.new(math.sin(Rotation + angleStep * (i - 1)) * Offset, Height, math.cos(Rotation + angleStep * (i - 1)) * Offset)
 			end
 		end
 	end))
@@ -1022,24 +995,14 @@ end)
 
 cmd.add({"unhatorbit", "unho"}, {"unhatorbit (unho)", "أوقف دوران القبعات"}, function()
 	lib.disconnect("hatorbit")
-	local c = getChar()
-	if c then
-		for _, hat in ipairs(c:GetChildren()) do
-			if hat:IsA("Accessory") and hat:FindFirstChild("Handle") then
-				for _, child in ipairs(hat.Handle:GetChildren()) do
-					if child:IsA("BodyPosition") or child:IsA("BodyGyro") then child:Destroy() end
-				end
-			end
-		end
-	end
 	respawn()
 end)
 
-cmd.add({"ospeed", "orbitspeed"}, {"orbitspeed <speed> (ospeed)", "أمر دوران القبعات"}, function(s) Speed = tonumber(s) or Speed end)
-cmd.add({"omode", "orbitmode"}, {"orbitmode <1-17> (omode)", "أمر دوران القبعات"}, function(mVal) Mode = tonumber(mVal) or Mode end)
-cmd.add({"orbitpower", "opower"}, {"orbitpower <power> (opower)", "أمر دوران القبعات"}, function(pVal) Power = tonumber(pVal) or Power end)
-cmd.add({"orbitheight", "oheight"}, {"orbitheight <height> (oheight)", "أمر دوران القبعات"}, function(hVal) Height = tonumber(hVal) or Height end)
-cmd.add({"orbitoffset", "offset"}, {"orbitoffset <offset> (offset)", "أمر دوران القبعات"}, function(oVal) Offset = tonumber(oVal) or Offset end)
+cmd.add({"ospeed", "orbitspeed"}, {"orbitspeed <speed> (ospeed)", "سرعة دوران القبعات"}, function(s) Speed = tonumber(s) or Speed end)
+cmd.add({"omode", "orbitmode"}, {"orbitmode <1-17> (omode)", "نمط دوران القبعات"}, function(mVal) Mode = tonumber(mVal) or Mode end)
+cmd.add({"orbitpower", "opower"}, {"orbitpower <power> (opower)", "قوة دوران القبعات"}, function(pVal) Power = tonumber(pVal) or Power end)
+cmd.add({"orbitheight", "oheight"}, {"orbitheight <height> (oheight)", "ارتفاع دوران القبعات"}, function(hVal) Height = tonumber(hVal) or Height end)
+cmd.add({"orbitoffset", "offset"}, {"orbitoffset <offset> (offset)", "إزاحة دوران القبعات"}, function(oVal) Offset = tonumber(oVal) or Offset end)
 
 cmd.add({"godmode", "god"}, {"godmode (god)", "يخليك ما تنقتل"}, function()
 	loadstring(game:HttpGet("https://pastebin.com/raw/bbyuynM1", true))()
@@ -1047,31 +1010,7 @@ end)
 
 cmd.add({"ungodmode", "ungod"}, {"ungodmode (ungod)", "إلغاء وضع Godmode"}, function()
 	respawn()
-	Notify({ Title = "BLOCK ADMIN", Description = "Godmode disabled", Duration = 3 })
 end)
-
--- Fling Engine
-local function runFlingOnPlayer(TargetPlayer)
-	if not TargetPlayer or TargetPlayer == LocalPlayer or not TargetPlayer.Character then return end
-	local c = getChar()
-	local hum = c and c:FindFirstChildOfClass("Humanoid")
-	local root = hum and hum.RootPart
-	local tChar = TargetPlayer.Character
-	local tRoot = tChar:FindFirstChild("HumanoidRootPart") or tChar:FindFirstChild("Torso") or tChar:FindFirstChild("UpperTorso")
-	if not root or not tRoot then return end
-	local oldCF = root.CFrame
-	local bv = Instance.new("BodyVelocity")
-	bv.Velocity = Vector3.new(9e7, 9e7 * 10, 9e7)
-	bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
-	bv.Parent = root
-	local t0 = tick()
-	repeat
-		root.CFrame = tRoot.CFrame * CFrame.Angles(rad(tick() * 1200), 0, 0)
-		task.wait()
-	until tick() - t0 > 1.2 or not tRoot.Parent
-	bv:Destroy()
-	if getRoot() then getRoot().CFrame = oldCF end
-end
 
 local clickFlingConn
 cmd.add({"clickfling", "mousefling"}, {"mousefling (clickfling)", "اقذف لاعب بالنقر عليه"}, function()
@@ -1083,58 +1022,54 @@ cmd.add({"clickfling", "mousefling"}, {"mousefling (clickfling)", "اقذف لا
 			if plrTarget then runFlingOnPlayer(plrTarget) end
 		end
 	end)
-	Notify({ Title = "BLOCK ADMIN", Description = "ClickFling ON", Duration = 3 })
+	Notify({ Title = "Commands", Description = "ClickFling ON", Duration = 3 })
 end)
 
 cmd.add({"unclickfling", "unmousefling"}, {"unmousefling (unclickfling)", "أوقف قذف النقر"}, function()
 	if clickFlingConn then clickFlingConn:Disconnect() clickFlingConn = nil end
-	Notify({ Title = "BLOCK ADMIN", Description = "ClickFling OFF", Duration = 3 })
+	Notify({ Title = "Commands", Description = "ClickFling OFF", Duration = 3 })
 end)
 
 cmd.add({"ping"}, {"ping", "يعرض البنق الخاص بك"}, function()
-	local old = ScreenGui:FindFirstChild("PingBlockGui")
+	local old = ScreenGui:FindFirstChild("PingGui")
 	if old then old:Destroy() end
-	local pGui = Instance.new("Frame")
-	pGui.Name = "PingBlockGui"
-	pGui.Size = UDim2.new(0, 180, 0, 32)
-	pGui.Position = UDim2.new(0, 10, 0, 46)
-	pGui.Parent = ScreenGui
-	makeSquare(pGui, Color3.fromRGB(30, 30, 30), Color3.fromRGB(220, 140, 20), 2)
-	local lbl = Instance.new("TextLabel")
+	local f = Instance.new("Frame", ScreenGui)
+	f.Name = "PingGui"
+	f.Size = UDim2.new(0, 160, 0, 28)
+	f.Position = UDim2.new(0, 10, 0, 44)
+	f.BackgroundColor3 = HD_DARK_BG
+	f.BorderSizePixel = 0
+	local lbl = Instance.new("TextLabel", f)
 	lbl.Size = UDim2.new(1, 0, 1, 0)
 	lbl.BackgroundTransparency = 1
-	lbl.Font = Enum.Font.Arcade
-	lbl.TextSize = 14
-	lbl.TextColor3 = Color3.fromRGB(255, 220, 80)
-	lbl.Parent = pGui
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextColor3 = Color3.fromRGB(255, 210, 70)
+	lbl.TextSize = 13
 	lib.connect("pinggui", RunService.RenderStepped:Connect(function()
-		local pingVal = game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValueString()
-		lbl.Text = "PING: " .. tostring(pingVal)
+		lbl.Text = "Ping: " .. tostring(game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValueString())
 	end))
 end)
 
 cmd.add({"unping"}, {"unping", "إخفاء مؤشر البنق"}, function()
 	lib.disconnect("pinggui")
-	local g = ScreenGui:FindFirstChild("PingBlockGui")
-	if g then g:Destroy() end
+	if ScreenGui:FindFirstChild("PingGui") then ScreenGui.PingGui:Destroy() end
 end)
 
 cmd.add({"fps"}, {"fps", "يعرض الـ FPS الخاص بك"}, function()
-	local old = ScreenGui:FindFirstChild("FpsBlockGui")
+	local old = ScreenGui:FindFirstChild("FpsGui")
 	if old then old:Destroy() end
-	local fGui = Instance.new("Frame")
-	fGui.Name = "FpsBlockGui"
-	fGui.Size = UDim2.new(0, 180, 0, 32)
-	fGui.Position = UDim2.new(0, 10, 0, 8)
-	fGui.Parent = ScreenGui
-	makeSquare(fGui, Color3.fromRGB(30, 30, 30), Color3.fromRGB(85, 255, 85), 2)
-	local lbl = Instance.new("TextLabel")
+	local f = Instance.new("Frame", ScreenGui)
+	f.Name = "FpsGui"
+	f.Size = UDim2.new(0, 160, 0, 28)
+	f.Position = UDim2.new(0, 10, 0, 10)
+	f.BackgroundColor3 = HD_DARK_BG
+	f.BorderSizePixel = 0
+	local lbl = Instance.new("TextLabel", f)
 	lbl.Size = UDim2.new(1, 0, 1, 0)
 	lbl.BackgroundTransparency = 1
-	lbl.Font = Enum.Font.Arcade
-	lbl.TextSize = 14
+	lbl.Font = Enum.Font.GothamBold
 	lbl.TextColor3 = Color3.fromRGB(85, 255, 85)
-	lbl.Parent = fGui
+	lbl.TextSize = 13
 	lib.connect("fpsgui", RunService.RenderStepped:Connect(function(dt)
 		lbl.Text = "FPS: " .. tostring(math.round(1 / math.max(dt, 0.001)))
 	end))
@@ -1142,8 +1077,7 @@ end)
 
 cmd.add({"unfps"}, {"unfps", "إخفاء مؤشر الـ FPS"}, function()
 	lib.disconnect("fpsgui")
-	local g = ScreenGui:FindFirstChild("FpsBlockGui")
-	if g then g:Destroy() end
+	if ScreenGui:FindFirstChild("FpsGui") then ScreenGui.FpsGui:Destroy() end
 end)
 
 cmd.add({"commands", "cmds"}, {"commands (cmds)", "افتح قائمة الأوامر"}, function()
@@ -1151,13 +1085,13 @@ cmd.add({"commands", "cmds"}, {"commands (cmds)", "افتح قائمة الأو�
 	SearchBox:CaptureFocus()
 end)
 
-cmd.add({"commandcount", "cc"}, {"commandcount (cc)", "يعد كم أمر عند NA"}, function()
-	Notify({ Description = "Block Admin has " .. commandcount .. " commands", Title = "BLOCK ADMIN", Duration = 5 })
+cmd.add({"commandcount", "cc"}, {"commandcount (cc)", "يعرض عدد الأوامر"}, function()
+	Notify({ Description = "Loaded " .. commandcount .. " commands", Title = "Commands", Duration = 5 })
 end)
 
 cmd.add({"walkfling", "wfling"}, {"walkfling (wfling)", "قذف أثناء المشي"}, function()
 	hiddenfling = true
-	Notify({ Description = "Walkfling enabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Walkfling enabled", Title = "Commands", Duration = 4 })
 	if not connections["walkflingLoop"] then
 		lib.connect("walkflingLoop", RunService.Heartbeat:Connect(function()
 			if not hiddenfling then return end
@@ -1175,10 +1109,10 @@ end)
 cmd.add({"unwalkfling", "unwfling"}, {"unwalkfling (unwfling)", "أوقف أمر walkfling"}, function()
 	hiddenfling = false
 	lib.disconnect("walkflingLoop")
-	Notify({ Description = "Walkfling disabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Walkfling disabled", Title = "Commands", Duration = 4 })
 end)
 
-cmd.add({"fling3"}, {"fling3 <player>", "نسخة ثانية من القذف"}, function(user)
+cmd.add({"fling3"}, {"fling3 <player>", "نسخة ثالثة من القذف"}, function(user)
 	local target = getPlr(user)
 	if target then runFlingOnPlayer(target) end
 end)
@@ -1187,10 +1121,9 @@ cmd.add({"unfling3", "unfling"}, {"unfling3 (unfling)", "إيقاف القذف"}
 	hiddenfling = false
 	flinging = false
 	lib.disconnect("walkflingLoop")
-	Notify({ Title = "BLOCK ADMIN", Description = "Fling stopped", Duration = 3 })
 end)
 
-cmd.add({"rjre", "rejoinrefresh"}, {"rjre (rejoinrefresh)", "يرجعك للسيرفر وينقلك للمكان اللي كنت فيه"}, function()
+cmd.add({"rjre", "rejoinrefresh"}, {"rjre (rejoinrefresh)", "يرجعك للسيرفر وينقلك لمكانك"}, function()
 	local qotFunc = (syn and syn.queue_on_teleport) or queue_on_teleport or (fluxus and fluxus.queue_on_teleport)
 	local hrp = getRoot()
 	if not DONE then
@@ -1203,13 +1136,12 @@ cmd.add({"rjre", "rejoinrefresh"}, {"rjre (rejoinrefresh)", "يرجعك للسي
 end)
 
 cmd.add({"rejoin", "rj"}, {"rejoin (rj)", "ارجع للعبة"}, function()
-	Notify({ Description = "Rejoining...", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Rejoining...", Title = "Commands", Duration = 4 })
 	TeleportService:Teleport(game.PlaceId, LocalPlayer)
 end)
 
 cmd.add({"joke"}, {"joke", "مولد نكت عشوائي"}, function()
 	task.spawn(function()
-		local HttpService = game:GetService("HttpService")
 		local raw = game:HttpGet("https://official-joke-api.appspot.com/jokes/programming/random"):gsub("[%[%]]", "")
 		local decoded = HttpService:JSONDecode(raw)
 		local req = game:GetService("ReplicatedStorage"):FindFirstChild("SayMessageRequest", true)
@@ -1240,20 +1172,16 @@ end)
 
 cmd.add({"bringto"}, {"bringto <player1> <player2>", "يجيب لاعب لعند لاعب ثاني"}, function(h, d)
 	local t1, t2 = getPlr(h), getPlr(d)
-	if t1 and t1.Character and t2 and t2.Character and getRoot() then
+	if t1 and t1.Character and t2 and t2.Character then
 		local t2r = t2.Character:FindFirstChild("HumanoidRootPart")
 		local t1r = t1.Character:FindFirstChild("HumanoidRootPart")
-		if t2r and t1r then
-			t1r.CFrame = t2r.CFrame * CFrame.new(3, 1, 0)
-		end
+		if t2r and t1r then t1r.CFrame = t2r.CFrame * CFrame.new(3, 1, 0) end
 	end
 end)
 
-cmd.add({"accountage", "accage"}, {"accountage <player> (accage)", "يعرض عمر حساب لاعب في السيرفر"}, function(Username)
+cmd.add({"accountage", "accage"}, {"accountage <player> (accage)", "يعرض عمر حساب لاعب"}, function(Username)
 	local target = getPlr(Username)
-	if target then
-		Notify({ Description = target.Name .. " account age: " .. tostring(target.AccountAge) .. " days", Title = "BLOCK ADMIN", Duration = 6 })
-	end
+	if target then Notify({ Description = target.Name .. " account age: " .. tostring(target.AccountAge) .. " days", Title = "Commands", Duration = 6 }) end
 end)
 
 cmd.add({"notoolscripts", "nts"}, {"notoolscripts (nts)", "احذف كل السكربتات في الحقيبة"}, function()
@@ -1270,7 +1198,7 @@ cmd.add({"notoolscripts", "nts"}, {"notoolscripts (nts)", "احذف كل الس�
 	end
 end)
 
-cmd.add({"spblockspam", "starterblockscam"}, {"spblockspam", "سبام بلوكات في أي لعبة فيها starter place"}, function()
+cmd.add({"spblockspam", "starterblockscam"}, {"spblockspam", "سبام بلوكات في starter place"}, function()
 	anniblockspam = true
 end)
 
@@ -1283,7 +1211,7 @@ cmd.add({"febtools"}, {"febtools", "حرك أجزاء القبعات الخاص�
 	local head = c and c:FindFirstChild("Head")
 	if not c or not head then return end
 	local folder = Instance.new("Folder", workspace)
-	folder.Name = "BlockAdminParts"
+	folder.Name = "HDBlockAdminParts"
 	for _, v in ipairs(c:GetChildren()) do
 		if v:IsA("Accessory") and v:FindFirstChild("Handle") then
 			local part = Instance.new("Part", folder)
@@ -1297,7 +1225,7 @@ cmd.add({"febtools"}, {"febtools", "حرك أجزاء القبعات الخاص�
 end)
 
 cmd.add({"unfebtools"}, {"unfebtools", "أوقف أمر febtools"}, function()
-	local f = workspace:FindFirstChild("BlockAdminParts")
+	local f = workspace:FindFirstChild("HDBlockAdminParts")
 	if f then f:Destroy() end
 	respawn()
 end)
@@ -1308,7 +1236,7 @@ cmd.add({"blockspam"}, {"blockspam [amount]", "اصنع بلوكات بالعد�
 	if not root then return end
 	for i = 1, math.min(count, 25) do
 		local p = Instance.new("Part", workspace)
-		p.Name = "BlockSpamPart"
+		p.Name = "HDBlockSpamPart"
 		p.Size = Vector3.new(4, 4, 4)
 		p.Material = Enum.Material.SmoothPlastic
 		p.Position = root.Position + Vector3.new(i * 2, 3, 0)
@@ -1317,7 +1245,7 @@ end)
 
 cmd.add({"unblockspam"}, {"unblockspam", "احذف بلوكات blockspam"}, function()
 	for _, v in ipairs(workspace:GetChildren()) do
-		if v.Name == "BlockSpamPart" then v:Destroy() end
+		if v.Name == "HDBlockSpamPart" then v:Destroy() end
 	end
 end)
 
@@ -1333,20 +1261,20 @@ cmd.add({"punch"}, {"punch", "أداة لكمة تقذف"}, function()
 	loadstring(game:HttpGet("https://raw.githubusercontent.com/FilteringEnabled/FE/main/punch", true))()
 end)
 
-cmd.add({"vfly", "vehiclefly"}, {"vehiclefly [speed] (vfly)", "تقدر تطير بالمركبات"}, function(spd)
+cmd.add({"vfly", "vehiclefly"}, {"vehiclefly [speed] (vfly)", "طيران بالمركبات"}, function(spd)
 	speedofthevfly = tonumber(spd) or 2
 	sFLY(true)
-	Notify({ Description = "Vehicle fly enabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Vehicle fly enabled", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"unvfly", "unvehiclefly"}, {"unvehiclefly (unvfly)", "اوقف طيران المركبات"}, function()
 	FLYING = false
 	local hum = getChar() and getChar():FindFirstChildOfClass("Humanoid")
 	if hum then hum.PlatformStand = false end
-	Notify({ Description = "Vehicle fly disabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Vehicle fly disabled", Title = "Commands", Duration = 4 })
 end)
 
-cmd.add({"trap"}, {"trap", "يخلي أداتك تبعد عنك كأنها انرمت"}, function()
+cmd.add({"trap"}, {"trap", "يبعد أداتك عنك"}, function()
 	local tool = (getChar() and getChar():FindFirstChildOfClass("Tool")) or (getBp() and getBp():FindFirstChildOfClass("Tool"))
 	if tool then
 		tool.Grip = CFrame.new(0, 2, 19)
@@ -1365,7 +1293,7 @@ cmd.add({"kill"}, {"kill <player>", "محاولة قتل الهدف"}, function(
 end)
 
 cmd.add({"toolblockspam"}, {"toolblockspam [amount]", "اصنع بلوكات بالعدد المحدد"}, function(amt)
-	cmd.add({"blockspam"}).func(amt)
+	cmd.run({"blockspam", amt})
 end)
 
 cmd.add({"equiptools", "equipall"}, {"equiptools", "جهّز كل أدواتك"}, function()
@@ -1378,12 +1306,12 @@ cmd.add({"equiptools", "equipall"}, {"equiptools", "جهّز كل أدواتك"}
 	end
 end)
 
-cmd.add({"unequiptools", "unequipall"}, {"unequiptools", "أعد كل الأدوات المجهزة للحقيبة"}, function()
+cmd.add({"unequiptools", "unequipall"}, {"unequiptools", "أعد كل الأدوات للحقيبة"}, function()
 	local hum = getChar() and getChar():FindFirstChildOfClass("Humanoid")
 	if hum then hum:UnequipTools() end
 end)
 
-cmd.add({"tweento", "tweengoto"}, {"tweengoto <player> (tweento)", "طريقة نقل تتجاوز بعض مضادات الغش"}, function(Username)
+cmd.add({"tweento", "tweengoto"}, {"tweengoto <player> (tweento)", "انتقال ناعم للاعب"}, function(Username)
 	local target = getPlr(Username)
 	local r1, r2 = getRoot(), target and getRoot(target.Character)
 	if r1 and r2 then
@@ -1410,7 +1338,6 @@ cmd.add({"unreach"}, {"unreach", "أعد حجم الأداة الأصلي"}, fun
 	if tool and tool:FindFirstChild("Handle") and tool:FindFirstChild("OGSize3") then
 		tool.Handle.Size = tool.OGSize3.Value
 		tool.OGSize3:Destroy()
-		if tool.Handle:FindFirstChild("FunTIMES") then tool.Handle.FunTIMES:Destroy() end
 	end
 end)
 
@@ -1428,7 +1355,7 @@ cmd.add({"aura"}, {"aura {number}", "هالة السيف"}, function(reachsize)
 	end
 end)
 
-cmd.add({"unaura"}, {"unaura", "أوقف هالة الأداة وأعد حجمها"}, function()
+cmd.add({"unaura"}, {"unaura", "أوقف هالة الأداة"}, function()
 	local tool = (getChar() and getChar():FindFirstChildOfClass("Tool")) or (getBp() and getBp():FindFirstChildOfClass("Tool"))
 	if tool and tool:FindFirstChild("Handle") and tool:FindFirstChild("OGSize3") then
 		tool.Handle.Size = tool.OGSize3.Value
@@ -1437,19 +1364,15 @@ cmd.add({"unaura"}, {"unaura", "أوقف هالة الأداة وأعد حجمه
 end)
 
 cmd.add({"droptools"}, {"dropalltools", "اسقط كل أدواتك"}, function()
-	for _, tool in ipairs(getAllTools()) do
-		tool.Parent = workspace
-	end
+	for _, tool in ipairs(getAllTools()) do tool.Parent = workspace end
 end)
 
 cmd.add({"notools"}, {"notools", "احذف أدواتك"}, function()
-	for _, tool in ipairs(getAllTools()) do
-		tool:Destroy()
-	end
+	for _, tool in ipairs(getAllTools()) do tool:Destroy() end
 end)
 
 local savedGravity = workspace.Gravity
-cmd.add({"breaklayeredclothing", "blc"}, {"breaklayeredclothing (blc)", "يمدد ملابسك المتعددة الطبقات"}, function()
+cmd.add({"breaklayeredclothing", "blc"}, {"breaklayeredclothing (blc)", "يمدد الملابس الطبقية"}, function()
 	savedGravity = workspace.Gravity
 	workspace.Gravity = 0
 	local hum = getChar() and getChar():FindFirstChildOfClass("Humanoid")
@@ -1457,13 +1380,12 @@ cmd.add({"breaklayeredclothing", "blc"}, {"breaklayeredclothing (blc)", "يمد�
 	loadstring(game:HttpGet("https://raw.githubusercontent.com/DigitalityScripts/roblox-scripts/main/Leg%20Resize"))()
 end)
 
-cmd.add({"unbreaklayeredclothing", "unblc"}, {"unbreaklayeredclothing (unblc)", "أعد الجاذبية والشخصية لوضعها الطبيعي"}, function()
+cmd.add({"unbreaklayeredclothing", "unblc"}, {"unbreaklayeredclothing (unblc)", "أعد الجاذبية والشخصية"}, function()
 	workspace.Gravity = savedGravity
 	respawn()
 end)
 
 cmd.add({"fpsbooster", "lowgraphics", "boostfps", "lowg"}, {"fpsbooster", "وضع جرافيك منخفض"}, function()
-	local Lighting = game:GetService("Lighting")
 	Lighting.GlobalShadows = false
 	Lighting.FogEnd = 9e9
 	settings().Rendering.QualityLevel = "Level01"
@@ -1514,15 +1436,13 @@ cmd.add({"unannoy"}, {"unannoy", "أوقف أمر annoy"}, function()
 	annoyloop = false
 end)
 
-cmd.add({"seat"}, {"seat", "يلقى كرسي ويجلس عليه تلقائياً"}, function()
+cmd.add({"seat"}, {"seat", "يجلس على كرسي تلقائياً"}, function()
 	local seats = {}
 	for _, v in ipairs(workspace:GetDescendants()) do
 		if v:IsA("Seat") then table.insert(seats, v) end
 	end
 	local hum = getChar() and getChar():FindFirstChildOfClass("Humanoid")
-	if #seats > 0 and hum then
-		seats[math.random(#seats)]:Sit(hum)
-	end
+	if #seats > 0 and hum then seats[math.random(#seats)]:Sit(hum) end
 end)
 
 cmd.add({"unseat"}, {"unseat", "انهض من الكرسي"}, function()
@@ -1623,7 +1543,7 @@ cmd.add({"tornado"}, {"tornado <player>", "إعصار للاعب"}, function(Use
 	if target then runFlingOnPlayer(target) end
 end)
 
-cmd.add({"unspam", "unlag", "unchatspam", "unanimlag", "unremotespam"}, {"unspam", "أوقف كل محاولات التأخير/السبام"}, function()
+cmd.add({"unspam", "unchatspam", "unanimlag", "unremotespam"}, {"unspam", "أوقف كل محاولات السبام"}, function()
 	_G.Spam = false
 	alreadyantilag = false
 	lib.disconnect("spam")
@@ -1640,7 +1560,6 @@ cmd.add({"seizure"}, {"seizure", "حركة اهتزاز للشخصية"}, functi
 	local hum = c and c:FindFirstChildOfClass("Humanoid")
 	local root = hum and hum.RootPart
 	if hum then hum.PlatformStand = true end
-	if c and c:FindFirstChild("Animate") then c.Animate.Disabled = true end
 	lib.disconnect("seizureLoop")
 	lib.connect("seizureLoop", RunService.RenderStepped:Connect(function()
 		if getgenv().Lzzz and root then
@@ -1652,10 +1571,8 @@ end)
 cmd.add({"unseizure"}, {"unseizure", "أوقف حركة الاهتزاز"}, function()
 	getgenv().Lzzz = false
 	lib.disconnect("seizureLoop")
-	local c = getChar()
-	local hum = c and c:FindFirstChildOfClass("Humanoid")
+	local hum = getChar() and getChar():FindFirstChildOfClass("Humanoid")
 	if hum then hum.PlatformStand = false hum.Jump = true end
-	if c and c:FindFirstChild("Animate") then c.Animate.Disabled = false end
 end)
 
 cmd.add({"antisit"}, {"antisit", "مضاد الجلوس"}, function()
@@ -1664,13 +1581,13 @@ cmd.add({"antisit"}, {"antisit", "مضاد الجلوس"}, function()
 		hum:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
 		hum.Sit = false
 	end
-	Notify({ Description = "Anti sit enabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Anti sit enabled", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"unantisit"}, {"unantisit", "أوقف مضاد الجلوس"}, function()
 	local hum = getChar() and getChar():FindFirstChildOfClass("Humanoid")
 	if hum then hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true) end
-	Notify({ Description = "Anti sit disabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Anti sit disabled", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"lay"}, {"lay", "استلقاء"}, function()
@@ -1704,7 +1621,7 @@ cmd.add({"untrip"}, {"untrip", "انهض من التعثر"}, function()
 end)
 
 cmd.add({"checkrfe"}, {"checkrfe", "يتحقق من RespectFilteringEnabled"}, function()
-	Notify({ Description = "RespectFilteringEnabled: " .. tostring(SoundService.RespectFilteringEnabled), Title = "BLOCK ADMIN", Duration = 5 })
+	Notify({ Description = "RespectFilteringEnabled: " .. tostring(SoundService.RespectFilteringEnabled), Title = "Commands", Duration = 5 })
 end)
 
 cmd.add({"sit"}, {"sit", "اجلس اللاعب"}, function()
@@ -1736,15 +1653,15 @@ cmd.add({"unspin"}, {"unspin", "أوقف الدوران"}, function()
 end)
 
 cmd.add({"oldroblox"}, {"oldroblox", "مظهر روبلوكس القديم"}, function()
-	game:GetService("Lighting").ClockTime = 12
-	game:GetService("Lighting").GlobalShadows = false
+	Lighting.ClockTime = 12
+	Lighting.GlobalShadows = false
 	for _, v in ipairs(workspace:GetDescendants()) do
 		if v:IsA("BasePart") then v.Material = Enum.Material.Plastic end
 	end
 end)
 
 cmd.add({"unoldroblox"}, {"unoldroblox", "إعادة إعدادات الإضاءة"}, function()
-	game:GetService("Lighting").GlobalShadows = true
+	Lighting.GlobalShadows = true
 end)
 
 cmd.add({"f3x", "fex"}, {"f3x", "F3X للكلاينت"}, function()
@@ -1771,21 +1688,18 @@ cmd.add({"triggerbot", "tbot"}, {"triggerbot (tbot)", "نقر تلقائي عن�
 		local target = mouse.Target
 		if target and target.Parent then
 			local plrTarget = Players:GetPlayerFromCharacter(target.Parent) or Players:GetPlayerFromCharacter(target.Parent.Parent)
-			if plrTarget and plrTarget ~= LocalPlayer and mouse1click then
-				mouse1click()
-			end
+			if plrTarget and plrTarget ~= LocalPlayer and mouse1click then mouse1click() end
 		end
 	end)
-	Notify({ Title = "BLOCK ADMIN", Description = "TriggerBot ON", Duration = 3 })
+	Notify({ Title = "Commands", Description = "TriggerBot ON", Duration = 3 })
 end)
 
 cmd.add({"untriggerbot", "untbot"}, {"untriggerbot (untbot)", "أوقف TriggerBot"}, function()
 	if tbotConn then tbotConn:Disconnect() tbotConn = nil end
-	Notify({ Title = "BLOCK ADMIN", Description = "TriggerBot OFF", Duration = 3 })
+	Notify({ Title = "Commands", Description = "TriggerBot OFF", Duration = 3 })
 end)
 
 cmd.add({"nofog"}, {"nofog", "إزالة الضباب"}, function()
-	local Lighting = game:GetService("Lighting")
 	Lighting.FogEnd = 100000
 	for _, v in ipairs(Lighting:GetDescendants()) do
 		if v:IsA("Atmosphere") then v:Destroy() end
@@ -1803,12 +1717,12 @@ cmd.add({"antiafk", "noafk"}, {"antiafk (noafk)", "منع الطرد بسبب ا
 			vu:Button2Up(Vector2.zero, workspace.CurrentCamera.CFrame)
 		end
 	end)
-	Notify({ Description = "Anti AFK enabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Anti AFK enabled", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"unantiafk", "unnoafk"}, {"unantiafk (unnoafk)", "إلغاء منع الخمول"}, function()
 	if antiAfkConn then antiAfkConn:Disconnect() antiAfkConn = nil end
-	Notify({ Description = "Anti AFK disabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Anti AFK disabled", Title = "Commands", Duration = 4 })
 end)
 
 local antiAttachConn
@@ -1822,16 +1736,15 @@ cmd.add({"antiattach", "noattach"}, {"antiattach (noattach)", "منع الالت
 			inst.Parent = nil
 		end
 	end)
-	Notify({ Description = "Anti attach enabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Anti attach enabled", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"unantiattach", "unnoattach"}, {"unantiattach (unnoattach)", "إلغاء منع الالتصاق"}, function()
 	if antiAttachConn then antiAttachConn:Disconnect() antiAttachConn = nil end
-	Notify({ Description = "Anti attach disabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Anti attach disabled", Title = "Commands", Duration = 4 })
 end)
 
-local customSpawnCF
-local spawnConn
+local customSpawnCF, spawnConn
 cmd.add({"setspawn", "spawnpoint", "ss"}, {"setspawn", "تحديد نقطة ظهور"}, function()
 	local root = getRoot()
 	if not root then return end
@@ -1842,13 +1755,13 @@ cmd.add({"setspawn", "spawnpoint", "ss"}, {"setspawn", "تحديد نقطة ظه
 		task.wait(0.2)
 		if customSpawnCF then r.CFrame = customSpawnCF end
 	end)
-	Notify({ Description = "Spawn point set", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Spawn point set", Title = "Commands", Duration = 4 })
 end)
 
-cmd.add({"unsetspawn", "unspawnpoint", "unss"}, {"unsetspawn", "إلغاء نقطة الظهور المخصصة"}, function()
+cmd.add({"unsetspawn", "unspawnpoint", "unss"}, {"unsetspawn", "إلغاء نقطة الظهور"}, function()
 	customSpawnCF = nil
 	if spawnConn then spawnConn:Disconnect() spawnConn = nil end
-	Notify({ Description = "Spawn point cleared", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Spawn point cleared", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"hamster"}, {"hamster <speed>", "كرة الهامستر"}, function(spd)
@@ -1907,13 +1820,13 @@ end)
 cmd.add({"antikill"}, {"antikill", "مضاد قتل"}, function()
 	local hum = getChar() and getChar():FindFirstChildOfClass("Humanoid")
 	if hum then hum:SetStateEnabled(Enum.HumanoidStateType.Seated, false) end
-	Notify({ Description = "Anti kill enabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Anti kill enabled", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"unantikill"}, {"unantikill", "إلغاء مضاد القتل"}, function()
 	local hum = getChar() and getChar():FindFirstChildOfClass("Humanoid")
 	if hum then hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true) end
-	Notify({ Description = "Anti kill disabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Anti kill disabled", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"gayrate"}, {"gayrate <player>", "مقياس"}, function(Username)
@@ -1941,20 +1854,13 @@ cmd.add({"antifling"}, {"antifling", "مضاد القذف"}, function()
 			end
 		end
 	end))
-	Notify({ Description = "Anti fling enabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Anti fling enabled", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"unantifling"}, {"unantifling", "إلغاء مضاد القذف"}, function()
 	AntiFling = false
 	lib.disconnect("antiflingLoop")
-	for _, p in ipairs(Players:GetPlayers()) do
-		if p ~= LocalPlayer and p.Character then
-			for _, part in ipairs(p.Character:GetDescendants()) do
-				if part:IsA("BasePart") then part.CanCollide = true end
-			end
-		end
-	end
-	Notify({ Description = "Anti fling disabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Anti fling disabled", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"gravitygun"}, {"gravitygun", "Gravity Gun"}, function()
@@ -1963,25 +1869,19 @@ end)
 
 cmd.add({"flingnpcs"}, {"flingnpcs", "يقذف الـ NPCs"}, function()
 	for _, hum in ipairs(workspace:GetDescendants()) do
-		if hum:IsA("Humanoid") and not Players:GetPlayerFromCharacter(hum.Parent) then
-			hum.HipHeight = 1024
-		end
+		if hum:IsA("Humanoid") and not Players:GetPlayerFromCharacter(hum.Parent) then hum.HipHeight = 1024 end
 	end
 end)
 
 cmd.add({"voidnpcs"}, {"voidnpcs", "ينفي الـ NPCs"}, function()
 	for _, hum in ipairs(workspace:GetDescendants()) do
-		if hum:IsA("Humanoid") and not Players:GetPlayerFromCharacter(hum.Parent) then
-			hum.HipHeight = -1024
-		end
+		if hum:IsA("Humanoid") and not Players:GetPlayerFromCharacter(hum.Parent) then hum.HipHeight = -1024 end
 	end
 end)
 
 cmd.add({"unvoidnpcs", "unflingnpcs"}, {"unvoidnpcs", "إعادة HipHeight للـ NPCs"}, function()
 	for _, hum in ipairs(workspace:GetDescendants()) do
-		if hum:IsA("Humanoid") and not Players:GetPlayerFromCharacter(hum.Parent) then
-			hum.HipHeight = 0
-		end
+		if hum:IsA("Humanoid") and not Players:GetPlayerFromCharacter(hum.Parent) then hum.HipHeight = 0 end
 	end
 end)
 
@@ -1989,9 +1889,7 @@ cmd.add({"npcfollow"}, {"npcfollow", "يتبعك الـ NPCs"}, function()
 	local root = getRoot()
 	if not root then return end
 	for _, hum in ipairs(workspace:GetDescendants()) do
-		if hum:IsA("Humanoid") and not Players:GetPlayerFromCharacter(hum.Parent) then
-			hum:MoveTo(root.Position)
-		end
+		if hum:IsA("Humanoid") and not Players:GetPlayerFromCharacter(hum.Parent) then hum:MoveTo(root.Position) end
 	end
 end)
 
@@ -2001,9 +1899,7 @@ cmd.add({"loopnpcfollow"}, {"loopnpcfollow", "تتبع متكرر للـ NPCs"},
 		local root = getRoot()
 		if root then
 			for _, hum in ipairs(workspace:GetDescendants()) do
-				if hum:IsA("Humanoid") and not Players:GetPlayerFromCharacter(hum.Parent) then
-					hum:MoveTo(root.Position)
-				end
+				if hum:IsA("Humanoid") and not Players:GetPlayerFromCharacter(hum.Parent) then hum:MoveTo(root.Position) end
 			end
 		end
 		task.wait(0.2)
@@ -2016,17 +1912,13 @@ end)
 
 cmd.add({"sitnpcs"}, {"sitnpcs", "إجلاس الـ NPCs"}, function()
 	for _, hum in ipairs(workspace:GetDescendants()) do
-		if hum:IsA("Humanoid") and not Players:GetPlayerFromCharacter(hum.Parent) then
-			hum.Sit = true
-		end
+		if hum:IsA("Humanoid") and not Players:GetPlayerFromCharacter(hum.Parent) then hum.Sit = true end
 	end
 end)
 
 cmd.add({"unsitnpcs"}, {"unsitnpcs", "إيقاف جلوس الـ NPCs"}, function()
 	for _, hum in ipairs(workspace:GetDescendants()) do
-		if hum:IsA("Humanoid") and not Players:GetPlayerFromCharacter(hum.Parent) then
-			hum.Sit = false
-		end
+		if hum:IsA("Humanoid") and not Players:GetPlayerFromCharacter(hum.Parent) then hum.Sit = false end
 	end
 end)
 
@@ -2035,9 +1927,7 @@ cmd.add({"vehiclespeed", "vspeed"}, {"vehiclespeed <amount> (vspeed)", "سرعة
 	lib.disconnect("vspeedLoop")
 	lib.connect("vspeedLoop", RunService.Stepped:Connect(function()
 		local hum = getChar() and getChar():FindFirstChildOfClass("Humanoid")
-		if hum and hum.SeatPart then
-			hum.SeatPart:ApplyImpulse(hum.SeatPart.CFrame.LookVector * amt)
-		end
+		if hum and hum.SeatPart then hum.SeatPart:ApplyImpulse(hum.SeatPart.CFrame.LookVector * amt) end
 	end))
 end)
 
@@ -2047,9 +1937,7 @@ end)
 
 cmd.add({"killnpcs"}, {"killnpcs", "قتل الـ NPCs"}, function()
 	for _, hum in ipairs(workspace:GetDescendants()) do
-		if hum:IsA("Humanoid") and not Players:GetPlayerFromCharacter(hum.Parent) then
-			hum.Health = 0
-		end
+		if hum:IsA("Humanoid") and not Players:GetPlayerFromCharacter(hum.Parent) then hum.Health = 0 end
 	end
 end)
 
@@ -2065,7 +1953,7 @@ cmd.add({"bringnpcs"}, {"bringnpcs", "جلب الـ NPCs"}, function()
 end)
 
 cmd.add({"controlnpcs", "cnpcs"}, {"controlnpcs", "تحكم بالـ NPCs"}, function()
-	Notify({ Description = "ControlNPCs active", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "ControlNPCs active", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"uncontrolnpcs", "uncnpcs"}, {"uncontrolnpcs", "إيقاف ControlNPCs"}, function()
@@ -2073,17 +1961,15 @@ cmd.add({"uncontrolnpcs", "uncnpcs"}, {"uncontrolnpcs", "إيقاف ControlNPCs"
 end)
 
 cmd.add({"attachpart"}, {"attachpart", "ربط جزء"}, function()
-	Notify({ Description = "AttachPart active", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "AttachPart active", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"unattachpart"}, {"unattachpart", "فك ربط الجزء"}, function()
 	respawn()
 end)
 
-local shiftActive = false
-local function EnableShiftlock()
-	if shiftActive then return end
-	shiftActive = true
+cmd.add({"shiftlock", "sl"}, {"shiftlock (sl)", "فعّل shiftlock"}, function()
+	lib.disconnect("shiftlockLoop")
 	lib.connect("shiftlockLoop", RunService.RenderStepped:Connect(function()
 		local root = getRoot()
 		local hum = getChar() and getChar():FindFirstChildOfClass("Humanoid")
@@ -2093,17 +1979,13 @@ local function EnableShiftlock()
 			root.CFrame = CFrame.new(root.Position, Vector3.new(root.Position.X + look.X, root.Position.Y, root.Position.Z + look.Z))
 		end
 	end))
-end
+end)
 
-local function DisableShiftlock()
-	shiftActive = false
+cmd.add({"unshiftlock", "unsl"}, {"unshiftlock (unsl)", "أوقف shiftlock"}, function()
 	lib.disconnect("shiftlockLoop")
 	local hum = getChar() and getChar():FindFirstChildOfClass("Humanoid")
 	if hum then hum.AutoRotate = true end
-end
-
-cmd.add({"shiftlock", "sl"}, {"shiftlock (sl)", "فعّل shiftlock"}, EnableShiftlock)
-cmd.add({"unshiftlock", "unsl"}, {"unshiftlock (unsl)", "أوقف shiftlock"}, DisableShiftlock)
+end)
 
 cmd.add({"ctrlshiftlock", "ctrlsl"}, {"ctrlshiftlock (ctrlsl)", "Shift lock بـ Control"}, function()
 	pcall(function()
@@ -2113,10 +1995,10 @@ end)
 
 cmd.add({"esp"}, {"esp", "إظهار اللاعبين"}, function()
 	for _, p in ipairs(Players:GetPlayers()) do
-		if p ~= LocalPlayer and p.Character and not p.Character:FindFirstChild("BlockEspHighlight") then
+		if p ~= LocalPlayer and p.Character and not p.Character:FindFirstChild("HDEspHighlight") then
 			local hl = Instance.new("Highlight")
-			hl.Name = "BlockEspHighlight"
-			hl.FillColor = Color3.fromRGB(0, 255, 0)
+			hl.Name = "HDEspHighlight"
+			hl.FillColor = HD_PURPLE
 			hl.OutlineColor = Color3.fromRGB(255, 255, 255)
 			hl.Parent = p.Character
 		end
@@ -2125,11 +2007,8 @@ end)
 
 cmd.add({"unesp"}, {"unesp", "إخفاء ESP"}, function()
 	for _, p in ipairs(Players:GetPlayers()) do
-		if p.Character then
-			local hl = p.Character:FindFirstChild("BlockEspHighlight")
-			if hl then hl:Destroy() end
-			local oldHl = p.Character:FindFirstChild("Highlight")
-			if oldHl then oldHl:Destroy() end
+		if p.Character and p.Character:FindFirstChild("HDEspHighlight") then
+			p.Character.HDEspHighlight:Destroy()
 		end
 	end
 end)
@@ -2138,23 +2017,17 @@ cmd.add({"creep", "ctp", "scare"}, {"ctp <player>", "انتقال خلف الل�
 	local target = getPlr(Username)
 	local root = getRoot()
 	local tr = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")
-	if root and tr then
-		root.CFrame = tr.CFrame * CFrame.new(0, 0, 4)
-	end
+	if root and tr then root.CFrame = tr.CFrame * CFrame.new(0, 0, 4) end
 end)
 
 cmd.add({"netless", "net"}, {"netless (net)", "تثبيت الفيزياء"}, function()
-	if sethidden then
-		pcall(sethidden, LocalPlayer, "SimulationRadius", math.huge)
-	end
-	Notify({ Description = "Netless activated", Title = "BLOCK ADMIN", Duration = 4 })
+	if sethidden then pcall(sethidden, LocalPlayer, "SimulationRadius", math.huge) end
+	Notify({ Description = "Netless activated", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"unnetless", "unnet"}, {"unnetless (unnet)", "إلغاء Netless"}, function()
-	if sethidden then
-		pcall(sethidden, LocalPlayer, "SimulationRadius", 1000)
-	end
-	Notify({ Description = "Netless disabled", Title = "BLOCK ADMIN", Duration = 4 })
+	if sethidden then pcall(sethidden, LocalPlayer, "SimulationRadius", 1000) end
+	Notify({ Description = "Netless disabled", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"rocket"}, {"rocket <player>", "إطلاق اللاعب"}, function(targetName)
@@ -2181,7 +2054,7 @@ cmd.add({"hatsleash", "hl"}, {"hatsleash", "حبل للقبعات"}, function()
 			local att = v.Handle:FindFirstChildWhichIsA("Attachment", true)
 			if att then
 				local rc = Instance.new("RopeConstraint")
-				rc.Name = "BlockLeash"
+				rc.Name = "HDBlockLeash"
 				rc.Attachment0 = head.FaceCenterAttachment
 				rc.Attachment1 = att
 				rc.Length = 10
@@ -2196,13 +2069,13 @@ cmd.add({"unhatsleash", "unhl"}, {"unhatsleash", "إزالة حبل القبعا
 	local c = getChar()
 	if c then
 		for _, v in ipairs(c:GetChildren()) do
-			if v.Name == "BlockLeash" then v:Destroy() end
+			if v.Name == "HDBlockLeash" then v:Destroy() end
 		end
 	end
 end)
 
 cmd.add({"toolleash", "tl"}, {"toolleash", "حبل للأدوات"}, function()
-	Notify({ Description = "Toolleash triggered", Title = "BLOCK ADMIN", Duration = 3 })
+	Notify({ Description = "Toolleash triggered", Title = "Commands", Duration = 3 })
 end)
 
 cmd.add({"untoolleash", "untl"}, {"untoolleash", "إيقاف Toolleash"}, function()
@@ -2233,7 +2106,7 @@ cmd.add({"admin"}, {"admin <player>", "إضافة للقائمة البيضاء"
 	local p = getPlr(targetName)
 	if p then
 		Admin[p.UserId] = { Player = p }
-		Notify({ Description = p.Name .. " whitelisted", Title = "BLOCK ADMIN", Duration = 5 })
+		Notify({ Description = p.Name .. " whitelisted", Title = "Commands", Duration = 5 })
 	end
 end)
 
@@ -2241,7 +2114,7 @@ cmd.add({"unadmin"}, {"unadmin <player>", "إزالة من القائمة الب
 	local p = getPlr(targetName)
 	if p and Admin[p.UserId] then
 		Admin[p.UserId] = nil
-		Notify({ Description = p.Name .. " removed from admin", Title = "BLOCK ADMIN", Duration = 5 })
+		Notify({ Description = p.Name .. " removed from admin", Title = "Commands", Duration = 5 })
 	end
 end)
 
@@ -2261,12 +2134,10 @@ cmd.add({"anticlientkick", "antickick"}, {"anticlientkick", "منع الطرد �
 	if not hookmetamethod then return end
 	local oldNc
 	oldNc = hookmetamethod(game, "__namecall", function(self, ...)
-		if self == LocalPlayer and tostring(getnamecallmethod()):lower() == "kick" then
-			return nil
-		end
+		if self == LocalPlayer and tostring(getnamecallmethod()):lower() == "kick" then return nil end
 		return oldNc(self, ...)
 	end)
-	Notify({ Description = "Anti client kick active", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Anti client kick active", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"backdoorscan", "backdoor"}, {"backdoorscan", "فحص الثغرات"}, function()
@@ -2274,10 +2145,8 @@ cmd.add({"backdoorscan", "backdoor"}, {"backdoorscan", "فحص الثغرات"},
 end)
 
 cmd.add({"jobid"}, {"jobid", "نسخ JobId"}, function()
-	if setclipboard then
-		setclipboard('Roblox.GameLauncher.joinGameInstance(' .. PlaceId .. ', "' .. JobId .. '")')
-	end
-	Notify({ Description = "JobId copied", Title = "BLOCK ADMIN", Duration = 4 })
+	if setclipboard then setclipboard('Roblox.GameLauncher.joinGameInstance(' .. PlaceId .. ', "' .. JobId .. '")') end
+	Notify({ Description = "JobId copied", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"joinjobid", "jjobid"}, {"joinjobid <jobid>", "الانضمام لـ JobId"}, function(id)
@@ -2285,7 +2154,6 @@ cmd.add({"joinjobid", "jjobid"}, {"joinjobid <jobid>", "الانضمام لـ Jo
 end)
 
 cmd.add({"serverhop", "shop"}, {"serverhop", "تنقل بين السيرفرات"}, function()
-	local HttpService = game:GetService("HttpService")
 	local servers = HttpService:JSONDecode(game:HttpGetAsync("https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"))
 	for _, v in ipairs(servers.data or {}) do
 		if v.maxPlayers > v.playing and v.id ~= game.JobId then
@@ -2310,39 +2178,39 @@ cmd.add({"autorejoin", "autorj"}, {"autorejoin", "إعادة الاتصال تل
 			end
 		end)
 	end
-	Notify({ Description = "Auto Rejoin ON", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Auto Rejoin ON", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"unautorejoin", "unautorj"}, {"unautorejoin", "إيقاف إعادة الاتصال التلقائية"}, function()
 	if autoRjConn then autoRjConn:Disconnect() autoRjConn = nil end
-	Notify({ Description = "Auto Rejoin OFF", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Auto Rejoin OFF", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"functionspy"}, {"functionspy", "فحص الدوال"}, function()
-	Notify({ Description = "FunctionSpy triggered", Title = "BLOCK ADMIN", Duration = 3 })
+	Notify({ Description = "FunctionSpy triggered", Title = "Commands", Duration = 3 })
 end)
 
 cmd.add({"mobilefly", "mfly"}, {"mobilefly [speed] (mfly)", "طيران للجوال"}, function(spd)
 	mobilefly(tonumber(spd) or 69)
-	Notify({ Description = "Mobile fly ON", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Mobile fly ON", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"unmobilefly", "unmfly"}, {"unmobilefly (unmfly)", "أوقف طيران الجوال"}, function()
 	unmobilefly()
-	Notify({ Description = "Mobile fly OFF", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Mobile fly OFF", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"fly"}, {"fly [speed]", "فعّل الطيران"}, function(spd)
 	speedofthefly = tonumber(spd) or 10
 	sFLY(false)
-	Notify({ Description = "Fly enabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Fly enabled", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"unfly"}, {"unfly", "أوقف الطيران"}, function()
 	FLYING = false
 	local hum = getChar() and getChar():FindFirstChildOfClass("Humanoid")
 	if hum then hum.PlatformStand = false end
-	Notify({ Description = "Fly disabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Fly disabled", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"noclip", "nclip", "nc"}, {"noclip", "اختراق الجدران"}, function()
@@ -2358,12 +2226,12 @@ cmd.add({"noclip", "nclip", "nc"}, {"noclip", "اختراق الجدران"}, fu
 			end
 		end
 	end))
-	Notify({ Description = "Noclip ON", Title = "BLOCK ADMIN", Duration = 3 })
+	Notify({ Description = "Noclip ON", Title = "Commands", Duration = 3 })
 end)
 
 cmd.add({"clip", "c", "unnoclip"}, {"clip", "إعادة التصادم"}, function()
 	lib.disconnect("noclipLoop")
-	Notify({ Description = "Noclip OFF", Title = "BLOCK ADMIN", Duration = 3 })
+	Notify({ Description = "Noclip OFF", Title = "Commands", Duration = 3 })
 end)
 
 cmd.add({"r15"}, {"r15", "تحويل R15"}, function()
@@ -2393,10 +2261,8 @@ cmd.add({"freecam", "fc", "fcam"}, {"freecam [speed]", "كاميرا حرة"}, f
 		if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveVec -= camCF.RightVector end
 		if UserInputService:IsKeyDown(Enum.KeyCode.E) or UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveVec += Vector3.new(0, 1, 0) end
 		if UserInputService:IsKeyDown(Enum.KeyCode.Q) then moveVec -= Vector3.new(0, 1, 0) end
-		local mouseDelta = UserInputService:GetMouseDelta()
-		local rotX = rad(-mouseDelta.Y * 0.3)
-		local rotY = rad(-mouseDelta.X * 0.3)
-		camCF = CFrame.new(camCF.Position + moveVec * camSpd) * CFrame.fromEulerAnglesYXZ(rotX, rotY, 0)
+		local md = UserInputService:GetMouseDelta()
+		camCF = CFrame.new(camCF.Position + moveVec * camSpd) * CFrame.fromEulerAnglesYXZ(rad(-md.Y * 0.3), rad(-md.X * 0.3), 0)
 		workspace.CurrentCamera.CFrame = camCF
 	end))
 end)
@@ -2421,12 +2287,11 @@ end)
 
 cmd.add({"hatspin"}, {"hatspin <height>", "لف القبعات"}, function(h)
 	local c = getChar()
-	local head = c and c:FindFirstChild("Head")
-	if not c or not head then return end
+	if not c then return end
 	for _, hat in ipairs(c:GetChildren()) do
 		if hat:IsA("Accoutrement") and hat:FindFirstChild("Handle") then
 			local bav = Instance.new("BodyAngularVelocity")
-			bav.Name = "BlockHatSpin"
+			bav.Name = "HDBlockHatSpin"
 			bav.MaxTorque = Vector3.new(0, 400000, 0)
 			bav.AngularVelocity = Vector3.new(0, 12, 0)
 			bav.Parent = hat.Handle
@@ -2438,13 +2303,13 @@ cmd.add({"unhatspin"}, {"unhatspin", "أوقف لف القبعات"}, function()
 	local c = getChar()
 	if c then
 		for _, d in ipairs(c:GetDescendants()) do
-			if d.Name == "BlockHatSpin" then d:Destroy() end
+			if d.Name == "HDBlockHatSpin" then d:Destroy() end
 		end
 	end
 end)
 
 cmd.add({"limbbounce"}, {"limbbounce [height] [distance]", "ارتداد الأطراف"}, function()
-	Notify({ Description = "Limbbounce triggered", Title = "BLOCK ADMIN", Duration = 3 })
+	Notify({ Description = "Limbbounce triggered", Title = "Commands", Duration = 3 })
 end)
 
 cmd.add({"unlimbbounce"}, {"unlimbbounce", "أوقف ارتداد الأطراف"}, function()
@@ -2452,7 +2317,7 @@ cmd.add({"unlimbbounce"}, {"unlimbbounce", "أوقف ارتداد الأطراف
 end)
 
 cmd.add({"limborbit"}, {"limborbit [height] [distance]", "دوران الأطراف"}, function()
-	Notify({ Description = "Limborbit triggered", Title = "BLOCK ADMIN", Duration = 3 })
+	Notify({ Description = "Limborbit triggered", Title = "Commands", Duration = 3 })
 end)
 
 cmd.add({"unlimborbit"}, {"unlimborbit", "أوقف دوران الأطراف"}, function()
@@ -2524,7 +2389,7 @@ end)
 
 cmd.add({"hide", "unshow"}, {"hide <player>", "إخفاء لاعب"}, function(Username)
 	local target = getPlr(Username)
-	if target and target.Character then target.Character.Parent = game:GetService("Lighting") end
+	if target and target.Character then target.Character.Parent = Lighting end
 end)
 
 cmd.add({"unhide", "show"}, {"show <player>", "إظهار لاعب"}, function(Username)
@@ -2537,11 +2402,11 @@ cmd.add({"aimbot", "aimbotui", "aimbotgui"}, {"aimbot", "Aimbot / ESP"}, functio
 end)
 
 cmd.add({"febypass", "bypassfe"}, {"febypass", "أمر استعراضي"}, function()
-	Notify({ Description = "FE is server-enforced; no bypass needed.", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "FE is server-enforced; no bypass needed.", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"checkgrabber"}, {"checkgrabber", "فحص سحب الأدوات"}, function()
-	Notify({ Description = "Grabber check complete", Title = "BLOCK ADMIN", Duration = 3 })
+	Notify({ Description = "Grabber check complete", Title = "Commands", Duration = 3 })
 end)
 
 cmd.add({"loopgrabtools"}, {"loopgrabtools", "سحب الأدوات المرمية باستمرار"}, function()
@@ -2583,7 +2448,7 @@ cmd.add({"animspoofer", "animationspoofer", "spoofanim", "animspoof"}, {"animati
 end)
 
 cmd.add({"tooldance", "td"}, {"tooldance <mode> <size>", "رقص الأدوات"}, function(mode, size)
-	cmd.add({"toolanimate"}).func(mode, size)
+	cmd.run({"toolanimate", mode, size})
 end)
 
 cmd.add({"copygameid", "cgameid"}, {"copygameid", "نسخ PlaceId"}, function()
@@ -2610,7 +2475,7 @@ cmd.add({"copydisplay", "cdisplay"}, {"copydisplay <player>", "نسخ الاسم
 end)
 
 cmd.add({"toolvis", "audiovis"}, {"toolvis <size>", "مؤثر صوتي بالأدوات"}, function(size)
-	cmd.add({"toolanimate"}).func("ring", size)
+	cmd.run({"toolanimate", "ring", size})
 end)
 
 cmd.add({"rarm"}, {"rarm", "إزالة الذراع اليمنى"}, function()
@@ -2622,7 +2487,7 @@ cmd.add({"rarm"}, {"rarm", "إزالة الذراع اليمنى"}, function()
 end)
 
 cmd.add({"toolspin"}, {"toolspin [height] [amount]", "لف الأدوات"}, function()
-	cmd.add({"toolanimate"}).func("ring", 5)
+	cmd.run({"toolanimate", "ring", 5})
 end)
 
 cmd.add({"untoolspin"}, {"untoolspin", "أوقف لف الأدوات"}, function()
@@ -2630,7 +2495,7 @@ cmd.add({"untoolspin"}, {"untoolspin", "أوقف لف الأدوات"}, function
 end)
 
 cmd.add({"toolorbit"}, {"toolorbit [height] [distance] [amount]", "دوران الأدوات"}, function(h, d)
-	cmd.add({"toolanimate"}).func("ufo", d)
+	cmd.run({"toolanimate", "ufo", d})
 end)
 
 cmd.add({"untoolorbit"}, {"untoolorbit", "أوقف دوران الأدوات"}, function()
@@ -2691,7 +2556,7 @@ cmd.add({"spinfling", "sfling"}, {"spinfling (sfling)", "قذف بالدوران
 	local root = getRoot()
 	if not root then return end
 	local bav = Instance.new("BodyAngularVelocity")
-	bav.Name = "BlockSpinFling"
+	bav.Name = "HDBlockSpinFling"
 	bav.MaxTorque = Vector3.new(0, math.huge, 0)
 	bav.AngularVelocity = Vector3.new(0, 99999, 0)
 	bav.Parent = root
@@ -2700,7 +2565,7 @@ end)
 cmd.add({"unspinfling", "unsfling"}, {"unspinfling (unsfling)", "أوقف أمر spinfling"}, function()
 	flinging = false
 	local root = getRoot()
-	if root and root:FindFirstChild("BlockSpinFling") then root.BlockSpinFling:Destroy() end
+	if root and root:FindFirstChild("HDBlockSpinFling") then root.HDBlockSpinFling:Destroy() end
 end)
 
 cmd.add({"claimua", "claimunanchored"}, {"claimunanchored (claimua)", "الانتقال للأجزاء غير المثبتة"}, function()
@@ -2716,8 +2581,7 @@ end)
 
 cmd.add({"orbit"}, {"orbit <player> <distance>", "دور حول لاعب"}, function(pName, dVal)
 	lib.disconnect("orbitLoop")
-	local players = argument.getPlayers(pName)
-	local target = players[1]
+	local target = argument.getPlayers(pName)[1]
 	local dist = tonumber(dVal) or 4
 	if not target or not target.Character then return end
 	local ang = 0
@@ -2734,8 +2598,7 @@ end)
 
 cmd.add({"uporbit"}, {"uporbit <player> <distance>", "دور حول لاعب على محور Y"}, function(pName, dVal)
 	lib.disconnect("orbitLoop")
-	local players = argument.getPlayers(pName)
-	local target = players[1]
+	local target = argument.getPlayers(pName)[1]
 	local dist = tonumber(dVal) or 4
 	if not target or not target.Character then return end
 	local ang = 0
@@ -2756,27 +2619,21 @@ end)
 
 cmd.add({"iplog", "infolog"}, {"iplog <player>", "عرض بيانات"}, function(Username)
 	local target = getPlr(Username)
-	if target then
-		Notify({ Description = target.Name .. " UserId: " .. tostring(target.UserId), Title = "BLOCK ADMIN", Duration = 5 })
-	end
+	if target then Notify({ Description = target.Name .. " UserId: " .. tostring(target.UserId), Title = "Commands", Duration = 5 }) end
 end)
 
-cmd.add({"antikillbrick", "antikb"}, {"antikillbrick (antikb)", "تعطيل لمس الأجزاء القريبة مؤقتاً"}, function()
+cmd.add({"antikillbrick", "antikb"}, {"antikillbrick (antikb)", "تعطيل لمس الأجزاء القريبة"}, function()
 	local root = getRoot()
 	if not root then return end
-	for _, part in ipairs(workspace:GetPartBoundsInRadius(root.Position, 12)) do
-		part.CanTouch = false
-	end
-	Notify({ Description = "Anti killbrick applied", Title = "BLOCK ADMIN", Duration = 3 })
+	for _, part in ipairs(workspace:GetPartBoundsInRadius(root.Position, 12)) do part.CanTouch = false end
+	Notify({ Description = "Anti killbrick applied", Title = "Commands", Duration = 3 })
 end)
 
 cmd.add({"unantikillbrick", "unantikb"}, {"unantikillbrick (unantikb)", "إعادة CanTouch للأجزاء القريبة"}, function()
 	local root = getRoot()
 	if not root then return end
-	for _, part in ipairs(workspace:GetPartBoundsInRadius(root.Position, 12)) do
-		part.CanTouch = true
-	end
-	Notify({ Description = "Anti killbrick removed", Title = "BLOCK ADMIN", Duration = 3 })
+	for _, part in ipairs(workspace:GetPartBoundsInRadius(root.Position, 12)) do part.CanTouch = true end
+	Notify({ Description = "Anti killbrick removed", Title = "Commands", Duration = 3 })
 end)
 
 cmd.add({"height", "hipheight", "hh"}, {"height <number>", "تغيير ارتفاع الورك"}, function(hVal)
@@ -2790,8 +2647,6 @@ cmd.add({"unheight", "unhipheight", "unhh"}, {"unheight", "إعادة ارتفا
 end)
 
 cmd.add({"uadelete", "unanchoreddelete"}, {"uadelete", "حذف الأجزاء غير المثبتة"}, function()
-	local root = getRoot()
-	if not root then return end
 	for _, part in ipairs(workspace:GetDescendants()) do
 		if part:IsA("BasePart") and not part.Anchored and not part:IsDescendantOf(getChar()) then
 			part.CFrame = CFrame.new(0, -5000, 0)
@@ -2801,24 +2656,24 @@ end)
 
 cmd.add({"netbypass", "netb"}, {"netbypass", "تجاوز الشبكة"}, function()
 	if sethidden then pcall(sethidden, LocalPlayer, "SimulationRadius", math.huge) end
-	Notify({ Description = "Netbypass enabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Netbypass enabled", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"unnetbypass", "unnetb"}, {"unnetbypass", "إلغاء تجاوز الشبكة"}, function()
 	if sethidden then pcall(sethidden, LocalPlayer, "SimulationRadius", 1000) end
-	Notify({ Description = "Netbypass disabled", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Netbypass disabled", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"day"}, {"day", "الوقت نهار"}, function()
-	game:GetService("Lighting").ClockTime = 12
+	Lighting.ClockTime = 12
 end)
 
 cmd.add({"night"}, {"night", "الوقت ليل"}, function()
-	game:GetService("Lighting").ClockTime = 0
+	Lighting.ClockTime = 0
 end)
 
 cmd.add({"antichatlogger", "acl"}, {"antichatlogger", "تحذير مضاد تسجيل الشات"}, function()
-	Notify({ Description = "ACL warning: modern TextChatService is server-handled.", Title = "BLOCK ADMIN", Duration = 5 })
+	Notify({ Description = "ACL warning: modern TextChatService is server-handled.", Title = "Commands", Duration = 5 })
 end)
 
 cmd.add({"chat", "message"}, {"chat <text>", "إرسال رسالة في الشات"}, function(msg)
@@ -2942,7 +2797,7 @@ cmd.add({"stealaudio", "getaudio", "steal", "logaudio"}, {"stealaudio <player>",
 		end
 	end
 	if setclipboard then setclipboard(out) end
-	Notify({ Description = "Audio IDs copied", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Audio IDs copied", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"follow", "stalk", "walk"}, {"follow <player>", "اتبع لاعب"}, function(p)
@@ -2957,7 +2812,7 @@ cmd.add({"follow", "stalk", "walk"}, {"follow <player>", "اتبع لاعب"}, f
 end)
 
 cmd.add({"pathfind"}, {"pathfind <player>", "اتبع لاعب بـ Pathfinding"}, function(p)
-	cmd.add({"follow"}).func(p)
+	cmd.run({"follow", p})
 end)
 
 cmd.add({"unfollow", "unstalk", "unwalk", "unpathfind"}, {"unfollow", "أوقف اتباع لاعب"}, function()
@@ -2965,7 +2820,7 @@ cmd.add({"unfollow", "unstalk", "unwalk", "unpathfind"}, {"unfollow", "أوقف 
 end)
 
 cmd.add({"bubblechat"}, {"bubblechat <player>", "شات فقاعي"}, function(Username)
-	cmd.add({"goto"}).func(Username)
+	cmd.run({"goto", Username})
 end)
 
 cmd.add({"translatechat"}, {"translatechat", "ترجمة الشات"}, function()
@@ -3023,7 +2878,7 @@ end)
 
 cmd.add({"discord"}, {"discord", "رابط الديسكورد"}, function()
 	if setclipboard then setclipboard("discord.gg/mW442YxE4j") end
-	Notify({ Description = "discord.gg/mW442YxE4j copied", Title = "BLOCK ADMIN", Duration = 5 })
+	Notify({ Description = "discord.gg/mW442YxE4j copied", Title = "Commands", Duration = 5 })
 end)
 
 cmd.add({"exit"}, {"exit", "إغلاق اللعبة"}, function()
@@ -3079,12 +2934,10 @@ cmd.add({"freegamepass", "freegp"}, {"freegamepass", "محاكاة ملكية Ga
 	local MarketplaceService = game:GetService("MarketplaceService")
 	local oldNc
 	oldNc = hookmetamethod(game, "__namecall", function(self, ...)
-		if self == MarketplaceService and tostring(getnamecallmethod()):find("UserOwnsGamePassAsync") then
-			return true
-		end
+		if self == MarketplaceService and tostring(getnamecallmethod()):find("UserOwnsGamePassAsync") then return true end
 		return oldNc(self, ...)
 	end)
-	Notify({ Description = "Free gamepass hook active", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "Free gamepass hook active", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"headsit"}, {"headsit <player>", "الجلوس على رأس لاعب"}, function(Username)
@@ -3120,9 +2973,7 @@ cmd.add({"headstand"}, {"headstand <player>", "الوقوف على رأس لاع
 	lib.connect("headstandLoop", RunService.Heartbeat:Connect(function()
 		local hrp = getRoot()
 		local thrp = target.Character and target.Character:FindFirstChild("HumanoidRootPart")
-		if hrp and thrp then
-			hrp.CFrame = thrp.CFrame * CFrame.new(0, 4.6, 0.4)
-		end
+		if hrp and thrp then hrp.CFrame = thrp.CFrame * CFrame.new(0, 4.6, 0.4) end
 	end))
 end)
 
@@ -3176,9 +3027,7 @@ cmd.add({"headbang", "mouthbang", "hb", "mb"}, {"headbang <player>", "حركة �
 		t += dt * spd
 		local r1 = getRoot()
 		local head = target.Character and target.Character:FindFirstChild("Head")
-		if r1 and head then
-			r1.CFrame = head.CFrame * CFrame.new(0, 0.5, -1.2 - math.abs(math.sin(t)))
-		end
+		if r1 and head then r1.CFrame = head.CFrame * CFrame.new(0, 0.5, -1.2 - math.abs(math.sin(t))) end
 	end))
 end)
 
@@ -3196,9 +3045,7 @@ cmd.add({"bang", "fuck"}, {"bang <player> <speed>", "التصاق وتحرك"}, 
 		t += dt * spd
 		local r1 = getRoot()
 		local tr = target.Character and target.Character:FindFirstChild("HumanoidRootPart")
-		if r1 and tr then
-			r1.CFrame = tr.CFrame * CFrame.new(0, 0, 1.1 + math.sin(t) * 0.5)
-		end
+		if r1 and tr then r1.CFrame = tr.CFrame * CFrame.new(0, 0, 1.1 + math.sin(t) * 0.5) end
 	end))
 end)
 
@@ -3251,10 +3098,10 @@ cmd.add({"unloopspook", "unloopscare"}, {"unloopspook", "أوقف أمر loopspo
 end)
 
 cmd.add({"airwalk", "aw"}, {"airwalk (aw)", "منصة مشي في الهواء"}, function()
-	local oldPart = workspace:FindFirstChild("BlockAirwalkPart")
+	local oldPart = workspace:FindFirstChild("HDAirwalkPart")
 	if oldPart then oldPart:Destroy() end
 	local part = Instance.new("Part")
-	part.Name = "BlockAirwalkPart"
+	part.Name = "HDAirwalkPart"
 	part.Size = Vector3.new(7, 1, 7)
 	part.Anchored = true
 	part.Transparency = 0.5
@@ -3263,15 +3110,13 @@ cmd.add({"airwalk", "aw"}, {"airwalk (aw)", "منصة مشي في الهواء"}
 	lib.disconnect("airwalkLoop")
 	lib.connect("airwalkLoop", RunService.Heartbeat:Connect(function()
 		local root = getRoot()
-		if root and part and part.Parent then
-			part.Position = root.Position - Vector3.new(0, 3.6, 0)
-		end
+		if root and part and part.Parent then part.Position = root.Position - Vector3.new(0, 3.6, 0) end
 	end))
 end)
 
 cmd.add({"unairwalk", "unaw"}, {"unairwalk (unaw)", "أوقف أمر airwalk"}, function()
 	lib.disconnect("airwalkLoop")
-	local part = workspace:FindFirstChild("BlockAirwalkPart")
+	local part = workspace:FindFirstChild("HDAirwalkPart")
 	if part then part:Destroy() end
 end)
 
@@ -3319,13 +3164,13 @@ cmd.add({"antivoid"}, {"antivoid", "مضاد الفراغ"}, function()
 			root.CFrame = CFrame.new(root.Position.X, 20, root.Position.Z)
 		end
 	end))
-	Notify({ Description = "AntiVoid ON", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "AntiVoid ON", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"unantivoid"}, {"unantivoid", "أوقف مضاد الفراغ"}, function()
 	getgenv().AntiVoid = false
 	lib.disconnect("antivoidLoop")
-	Notify({ Description = "AntiVoid OFF", Title = "BLOCK ADMIN", Duration = 4 })
+	Notify({ Description = "AntiVoid OFF", Title = "Commands", Duration = 4 })
 end)
 
 cmd.add({"tpwalk"}, {"tpwalk <speed>", "مشي سريع بالانتقال"}, function(spd)
@@ -3407,9 +3252,7 @@ end)
 cmd.add({"getmass"}, {"getmass <player>", "كتلة اللاعب"}, function(tName)
 	local target = getPlr(tName)
 	local root = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")
-	if root then
-		Notify({ Description = target.Name .. " mass: " .. tostring(root.AssemblyMass), Title = "BLOCK ADMIN", Duration = 5 })
-	end
+	if root then Notify({ Description = target.Name .. " mass: " .. tostring(root.AssemblyMass), Title = "Commands", Duration = 5 }) end
 end)
 
 cmd.add({"dvoid"}, {"dvoid <player>", "نفي متأخر"}, function(tName)
@@ -3429,38 +3272,103 @@ LocalPlayer.Chatted:Connect(function(msg)
 	end
 end)
 
--- [[ POPULATE SQUARE MINECRAFT COMMAND LIST ]] --
+-- [[ POPULATE HD LIST: ALL NORMAL COMMANDS TOP, ALL 'UN' COMMANDS AT BOTTOM ]] --
 local function rebuildCommandList(filterText)
 	for _, child in ipairs(CmdList:GetChildren()) do
-		if child:IsA("TextButton") then child:Destroy() end
+		child:Destroy()
 	end
-	local q = tostring(filterText or ""):lower()
-	local names = {}
-	for k in pairs(CommandMeta) do table.insert(names, k) end
-	table.sort(names)
 
-	local totalHeight = 10
-	for _, k in ipairs(names) do
-		local meta = CommandMeta[k]
+	local q = tostring(filterText or ""):lower()
+	local normalList = {}
+	local unList = {}
+
+	for k, meta in pairs(CommandMeta) do
 		local match = (q == "") or k:find(q, 1, true) or tostring(meta.desc):lower():find(q, 1, true)
 		if match then
-			local row = Instance.new("TextButton")
-			row.Name = k
-			row.Size = UDim2.new(1, -8, 0, 32)
-			row.Text = " [" .. k .. "]  " .. tostring(meta.desc)
-			row.TextSize = 12
-			row.TextXAlignment = Enum.TextXAlignment.Left
-			row.Parent = CmdList
-			local isUnCmd = (k:sub(1, 2) == "un") or (k == "clip") or (k == "c") or (k == "nodance")
-			makeSquare(row, isUnCmd and Color3.fromRGB(68, 34, 34) or Color3.fromRGB(44, 44, 44), Color3.fromRGB(15, 15, 15), 2)
-			row.MouseButton1Click:Connect(function()
-				CmdInput.Text = opt.prefix .. k .. " "
-				CmdInput:CaptureFocus()
-			end)
-			totalHeight += 36
+			if meta.isUn then
+				table.insert(unList, meta)
+			else
+				table.insert(normalList, meta)
+			end
 		end
 	end
-	CmdList.CanvasSize = UDim2.new(0, 0, 0, totalHeight)
+
+	table.sort(normalList, function(a, b) return a.name < b.name end)
+	table.sort(unList, function(a, b) return a.name < b.name end)
+
+	local yOffset = 4
+
+	local function createRow(meta, isUnSection)
+		local row = Instance.new("TextButton")
+		row.Name = meta.name
+		row.Size = UDim2.new(1, -10, 0, 34)
+		row.Position = UDim2.new(0, 2, 0, yOffset)
+		row.BackgroundColor3 = isUnSection and Color3.fromRGB(48, 36, 42) or HD_ROW_BG
+		row.BorderSizePixel = 0
+		row.Text = ""
+		row.AutoButtonColor = true
+		row.Parent = CmdList
+
+		local cmdLbl = Instance.new("TextLabel")
+		cmdLbl.Size = UDim2.new(0.45, -8, 1, 0)
+		cmdLbl.Position = UDim2.new(0, 10, 0, 0)
+		cmdLbl.BackgroundTransparency = 1
+		cmdLbl.Font = Enum.Font.GothamBold
+		cmdLbl.Text = opt.prefix .. meta.name
+		cmdLbl.TextColor3 = isUnSection and Color3.fromRGB(255, 130, 130) or Color3.fromRGB(255, 255, 255)
+		cmdLbl.TextSize = 14
+		cmdLbl.TextXAlignment = Enum.TextXAlignment.Left
+		cmdLbl.Parent = row
+
+		local descLbl = Instance.new("TextLabel")
+		descLbl.Size = UDim2.new(0.55, -10, 1, 0)
+		descLbl.Position = UDim2.new(0.45, 0, 0, 0)
+		descLbl.BackgroundTransparency = 1
+		descLbl.Font = Enum.Font.Gotham
+		descLbl.Text = tostring(meta.desc)
+		descLbl.TextColor3 = Color3.fromRGB(185, 185, 195)
+		descLbl.TextSize = 12
+		descLbl.TextXAlignment = Enum.TextXAlignment.Right
+		descLbl.Parent = row
+
+		row.MouseButton1Click:Connect(function()
+			if isUnSection then
+				executeLine(opt.prefix .. meta.name)
+			else
+				CmdInput.Text = opt.prefix .. meta.name .. " "
+				CmdInput:CaptureFocus()
+			end
+		end)
+
+		yOffset += 38
+	end
+
+	for _, meta in ipairs(normalList) do
+		createRow(meta, false)
+	end
+
+	if #unList > 0 then
+		yOffset += 6
+		local divider = Instance.new("TextLabel")
+		divider.Name = "UnDivider"
+		divider.Size = UDim2.new(1, -10, 0, 26)
+		divider.Position = UDim2.new(0, 2, 0, yOffset)
+		divider.BackgroundColor3 = HD_PURPLE
+		divider.BorderSizePixel = 0
+		divider.Font = Enum.Font.GothamBold
+		divider.Text = "  UN-COMMANDS (إيقاف الأوامر)"
+		divider.TextColor3 = Color3.fromRGB(255, 255, 255)
+		divider.TextSize = 13
+		divider.TextXAlignment = Enum.TextXAlignment.Left
+		divider.Parent = CmdList
+		yOffset += 30
+
+		for _, meta in ipairs(unList) do
+			createRow(meta, true)
+		end
+	end
+
+	CmdList.CanvasSize = UDim2.new(0, 0, 0, yOffset + 6)
 end
 
 SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
@@ -3469,7 +3377,7 @@ end)
 
 rebuildCommandList("")
 Notify({
-	Title = "MINECRAFT BLOCK ADMIN",
-	Description = "Loaded " .. commandcount .. " commands (Square MC UI + UN toggles)",
-	Duration = 5
+	Title = "Commands",
+	Description = "Loaded " .. commandcount .. " commands (Full list + UN section at bottom)",
+	Duration = 4
 })

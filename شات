@@ -6,11 +6,11 @@ local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
-local DEV_USERNAME = "malk_55117"
+local DEV_USERNAME = "hdjjlawe"
 
 local ADMIN_USERS = {
-	["Iraqi_2101"] = true,
-	["hussen_1435hh"] = true
+	["hdjjlawe"] = true,
+	["Ali_GG"] = true
 }
 
 local function isAdminUser(username)

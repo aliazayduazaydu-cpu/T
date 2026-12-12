@@ -5914,12 +5914,12 @@ local function main()
 			Color3.fromRGB(62, 62, 70),
 		}
 		local blocks = {}
-		for i = 1, 30 do
-			local size = math.random(6, 14)
+		for i = 1, 60 do
+			local size = math.random(10, 26)
 			local f = Instance.new("Frame")
 			f.Size = UDim2.new(0, size, 0, size)
 			f.BackgroundColor3 = palette[(i % 3) + 1]
-			f.BackgroundTransparency = 0.8
+			f.BackgroundTransparency = 0.55
 			f.BorderSizePixel = 0
 			f.ZIndex = 0
 			f.Parent = parent
@@ -5927,7 +5927,7 @@ local function main()
 				frame = f,
 				x = math.random(),
 				y = math.random(),
-				speed = 0.01 + math.random() * 0.03,
+				speed = 0.03 + math.random() * 0.06,
 				phase = math.random() * 6.28,
 			}
 		end
@@ -6105,13 +6105,13 @@ local function main()
 				{2,"Frame",{Active=true,BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,BorderSizePixel=0,Name="Main",Parent={1},Position=UDim2.new(0.40000000596046,0,0.40000000596046,0),Size=UDim2.new(0,300,0,300),}},
 				--[[background mod set to 0.05]]	{3,"Frame",{BackgroundColor3=Color3.new(0.17647059261799,0.17647059261799,0.17647059261799),BorderSizePixel=0,Name="Content",Parent={2},Position=UDim2.new(0,0,0,20),Size=UDim2.new(1,0,1,-20),ClipsDescendants=true}},
 				{4,"Frame",{BackgroundColor3=Color3.fromRGB(33,33,33),BorderSizePixel=0,Name="Line",Parent={3},Size=UDim2.new(1,0,0,1),}},
-				{5,"TextButton",{AutoButtonColor=false,BackgroundColor3=Color3.new(0.20392157137394,0.20392157137394,0.20392157137394),BorderSizePixel=0,Name="TopBar",Parent={2},Size=UDim2.new(1,0,0,20),Text = ""}},
-				{6,"TextLabel",{BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,Font=3,Name="Title",Parent={5},Position=UDim2.new(0,5,0,0),Size=UDim2.new(1,-10,0,20),Text="Window",TextColor3=Color3.new(1,1,1),TextSize=14,TextXAlignment=0}},
-				{7,"TextButton",{AutoButtonColor=false,BackgroundColor3=Color3.new(0.12549020349979,0.12549020349979,0.12549020349979),BackgroundTransparency=1,BorderSizePixel=0,Font=3,Name="Close",Parent={5},Position=UDim2.new(1,-18,0,2),Size=UDim2.new(0,16,0,16),Text="",TextColor3=Color3.new(1,1,1),TextSize=14,}},
+				{5,"TextButton",{AutoButtonColor=false,BackgroundColor3=Color3.new(0.20392157137394,0.20392157137394,0.20392157137394),BorderSizePixel=0,Name="TopBar",Parent={2},Size=UDim2.new(1,0,0,34),Text = ""}},
+				{6,"TextLabel",{BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,Font=Enum.Font.Arcade,Name="Title",Parent={5},Position=UDim2.new(0,5,0,0),Size=UDim2.new(1,-10,0,34),Text="Window",TextColor3=Color3.new(1,1,1),TextSize=20,TextXAlignment=0}},
+				{7,"TextButton",{AutoButtonColor=false,BackgroundColor3=Color3.new(0.12549020349979,0.12549020349979,0.12549020349979),BackgroundTransparency=1,BorderSizePixel=0,Font=3,Name="Close",Parent={5},Position=UDim2.new(1,-22,0,9),Size=UDim2.new(0,16,0,16),Text="",TextColor3=Color3.new(1,1,1),TextSize=14,}},
 				{8,"ImageLabel",{BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,Image="rbxassetid://5054663650",Parent={7},Position=UDim2.new(0,3,0,3),Size=UDim2.new(0,10,0,10),}},
 				{9,"UICorner",{CornerRadius=UDim.new(0,4),Parent={7},}},
 				--[[lol mod]]	{9,"UICorner",{CornerRadius=UDim.new(0,4),Parent={2},}},
-				{10,"TextButton",{AutoButtonColor=false,BackgroundColor3=Color3.new(0.12549020349979,0.12549020349979,0.12549020349979),BackgroundTransparency=1,BorderSizePixel=0,Font=3,Name="Minimize",Parent={5},Position=UDim2.new(1,-36,0,2),Size=UDim2.new(0,16,0,16),Text="",TextColor3=Color3.new(1,1,1),TextSize=14,}},
+				{10,"TextButton",{AutoButtonColor=false,BackgroundColor3=Color3.new(0.12549020349979,0.12549020349979,0.12549020349979),BackgroundTransparency=1,BorderSizePixel=0,Font=3,Name="Minimize",Parent={5},Position=UDim2.new(1,-40,0,9),Size=UDim2.new(0,16,0,16),Text="",TextColor3=Color3.new(1,1,1),TextSize=14,}},
 				{11,"ImageLabel",{BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,Image="rbxassetid://5034768003",Parent={10},Position=UDim2.new(0,3,0,3),Size=UDim2.new(0,10,0,10),}},
 				{12,"UICorner",{CornerRadius=UDim.new(0,4),Parent={10},}},
 				{13,"ImageLabel",{BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,BorderSizePixel=0,Image="rbxassetid://1427967925",Name="Outlines",Parent={2},Position=UDim2.new(0,-5,0,-5),ScaleType=1,Size=UDim2.new(1,10,1,10),SliceCenter=Rect.new(6,6,25,25),TileSize=UDim2.new(0,20,0,20),}},
@@ -6144,8 +6144,8 @@ local function main()
 			-- ALAWI style: opaque black edge frame, see-through gradient body
 			guiMain.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 			guiMain.BackgroundTransparency = 0
-			self.GuiElems.Content.Position = UDim2.new(0, 3, 0, 23)
-			self.GuiElems.Content.Size = UDim2.new(1, -6, 1, -26)
+			self.GuiElems.Content.Position = UDim2.new(0, 3, 0, 37)
+			self.GuiElems.Content.Size = UDim2.new(1, -6, 1, -40)
 			self.GuiElems.Content.BackgroundColor3 = Color3.new(1, 1, 1)
 			local bodyGradient = Instance.new("UIGradient")
 			bodyGradient.Rotation = 90
@@ -6162,6 +6162,18 @@ local function main()
 			barGradient.Color = ColorSequence.new(Color3.fromRGB(96, 190, 82), Color3.fromRGB(70, 130, 230))
 			barGradient.Parent = self.GuiElems.TopBar
 			self.GuiElems.Title.TextColor3 = Color3.new(0, 0, 0)
+			local credit = Instance.new("TextLabel")
+			credit.Name = "AlawiCredit"
+			credit.BackgroundTransparency = 1
+			credit.Size = UDim2.new(0, 200, 1, 0)
+			credit.Position = UDim2.new(1, -250, 0, 0)
+			credit.Text = "ALAWI DEX MOBILE ULTIMATE  👾"
+			credit.TextColor3 = Color3.new(0, 0, 0)
+			credit.TextXAlignment = Enum.TextXAlignment.Right
+			credit.Font = Enum.Font.GothamBold
+			credit.TextSize = 13
+			credit.ZIndex = 2
+			credit.Parent = self.GuiElems.TopBar
 			
 			-- dont mind this, im testing what if the frame background is blurry 
 			--blur.new(guiMain.Content, "Rectangle")
@@ -6997,8 +7009,8 @@ local function main()
 				ResizableInternal = true,
 				Alignable = true,
 				Closed = true,
-				SizeX = 300,
-				SizeY = 300,
+				SizeX = 460,
+				SizeY = 400,
 				MinX = 200,
 				MinY = 200,
 				PosX = 0,

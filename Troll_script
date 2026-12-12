@@ -1,4 +1,4 @@
---[[ Extended Utility GUI v6 — Mobile Fixed + More Hacker Features ]]
+--[[ Extended Utility GUI v8 — Improved UI & Layout ]]
 
 local Players           = game:GetService("Players")
 local UserInputService  = game:GetService("UserInputService")
@@ -13,7 +13,6 @@ local TweenService      = game:GetService("TweenService")
 local player = Players.LocalPlayer
 local camera = Workspace.CurrentCamera
 
--- ================== GUI Parent ==================
 local function getGuiParent()
     local ok, core = pcall(function() return game:GetService("CoreGui") end)
     return (ok and core) or player:WaitForChild("PlayerGui")
@@ -62,7 +61,7 @@ local function getHum()  local c=player.Character; return c and c:FindFirstChild
 local function getRoot() local c=player.Character; return c and c:FindFirstChild("HumanoidRootPart") end
 
 -- ================== Notification ==================
-local notifyY = 10
+local notifyY = 100 -- نزّلنا الإشعارات شوي
 local function notify(text, color)
     color = color or Color3.fromRGB(185,45,55)
     local f = Instance.new("Frame")
@@ -73,24 +72,27 @@ local function notify(text, color)
     f.ZIndex = 999
     f.Parent = parentGui:FindFirstChild("BaseClickGui") or parentGui
     notifyY += 38
-    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0,4); c.Parent = f
+    
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0,6); c.Parent = f
     local s = Instance.new("UIStroke"); s.Color = color; s.Thickness = 1; s.Parent = f
+    
     local l = Instance.new("TextLabel")
     l.Size = UDim2.new(1,-12,1,0); l.Position = UDim2.fromOffset(8,0)
     l.BackgroundTransparency = 1; l.Text = text
     l.TextColor3 = Color3.fromRGB(230,230,240); l.Font = Enum.Font.Code
-    l.TextSize = 11; l.TextXAlignment = Enum.TextXAlignment.Left
+    l.TextSize = 12; l.TextXAlignment = Enum.TextXAlignment.Left
     l.ZIndex = 1000; l.Parent = f
+    
     task.spawn(function()
         task.wait(2.2)
         TweenService:Create(f, TweenInfo.new(0.4), {BackgroundTransparency=1}):Play()
         TweenService:Create(l, TweenInfo.new(0.4), {TextTransparency=1}):Play()
         task.wait(0.4); f:Destroy()
-        notifyY = math.max(10, notifyY - 38)
+        notifyY = math.max(100, notifyY - 38)
     end)
 end
 
--- ================== Character Stats & Mods ==================
+-- ================== Features Logic ==================
 local function applyCharacterStats()
     local hum = getHum(); if not hum then return end
     hum.WalkSpeed = state.speedEnabled and state.speedValue or 16
@@ -98,18 +100,13 @@ local function applyCharacterStats()
     hum.JumpPower   = state.jumpEnabled and state.jumpValue or 50
 end
 
--- Local Godmode
 RunService.Heartbeat:Connect(function()
     if state.godmodeEnabled then
         local hum = getHum()
-        if hum then
-            hum.MaxHealth = math.huge
-            hum.Health = math.huge
-        end
+        if hum then hum.MaxHealth = math.huge; hum.Health = math.huge end
     end
 end)
 
--- Fire Touch Interest (Auto collect coins/parts by touching)
 local lastTouchTime = 0
 RunService.Heartbeat:Connect(function()
     if not state.fireTouchEnabled then return end
@@ -127,21 +124,17 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
--- Bring All Players
 RunService.Heartbeat:Connect(function()
     if not state.bringAllEnabled then return end
     local root = getRoot(); if not root then return end
     for _, o in ipairs(Players:GetPlayers()) do
         if o ~= player and o.Character then
             local oRoot = o.Character:FindFirstChild("HumanoidRootPart")
-            if oRoot then
-                oRoot.CFrame = root.CFrame + Vector3.new(math.random(-3,3), 0, math.random(-3,3))
-            end
+            if oRoot then oRoot.CFrame = root.CFrame + Vector3.new(math.random(-3,3), 0, math.random(-3,3)) end
         end
     end
 end)
 
--- Spam Explosions
 RunService.Heartbeat:Connect(function()
     if not state.spamExplosionEnabled then return end
     local root = getRoot(); if not root then return end
@@ -153,7 +146,6 @@ RunService.Heartbeat:Connect(function()
     task.wait(0.05)
 end)
 
--- Anti-Void
 RunService.Heartbeat:Connect(function()
     if not state.antiVoidEnabled then return end
     local root = getRoot()
@@ -163,7 +155,6 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
--- Anti-Fling
 RunService.Stepped:Connect(function()
     if not state.antiFlingEnabled then return end
     local root = getRoot(); if not root then return end
@@ -177,7 +168,6 @@ RunService.Stepped:Connect(function()
     end
 end)
 
--- Anti-Teleport
 local lastSafeCFrame
 RunService.Heartbeat:Connect(function()
     if not state.antiTpEnabled then return end
@@ -192,7 +182,6 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
--- Anti-Kick
 pcall(function()
     local oldKick
     oldKick = hookfunction(Players.Kick, newcclosure(function(self, ...)
@@ -204,7 +193,6 @@ pcall(function()
     end))
 end)
 
--- Movement
 RunService.Stepped:Connect(function()
     if state.noclipEnabled and player.Character then
         for _, v in ipairs(player.Character:GetDescendants()) do
@@ -253,7 +241,6 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
--- Fly
 local flyConn, bv, bg
 local function startFly()
     local root = getRoot(); if not root then return end
@@ -279,7 +266,6 @@ local function stopFly()
     if bg then bg:Destroy(); bg=nil end
 end
 
--- Combat
 RunService.Heartbeat:Connect(function()
     if not state.killAuraEnabled then return end
     local char, root = player.Character, getRoot()
@@ -357,7 +343,6 @@ RunService.RenderStepped:Connect(function()
     if closest then camera.CFrame = CFrame.lookAt(camera.CFrame.Position, closest.Position) end
 end)
 
--- Visuals
 local espObjects = {}
 local function clearESP()
     for _, o in pairs(espObjects) do
@@ -458,7 +443,6 @@ RunService.RenderStepped:Connect(function()
     end
 end)
 
--- Auto
 RunService.Heartbeat:Connect(function()
     if not state.autoFarmEnabled or state.autoFarmKeyword == "" then return end
     local root = getRoot(); if not root then return end
@@ -474,9 +458,7 @@ end)
 RunService.Heartbeat:Connect(function()
     if not state.autoInteractEnabled then return end
     for _, v in ipairs(Workspace:GetDescendants()) do
-        if v:IsA("ProximityPrompt") and v.Enabled then
-            pcall(function() fireproximityprompt(v) end)
-        end
+        if v:IsA("ProximityPrompt") and v.Enabled then pcall(function() fireproximityprompt(v) end) end
     end
 end)
 
@@ -512,114 +494,17 @@ local function applyNametag()
     hum.DisplayName = state.nametagEnabled and state.typedValue ~= "" and state.typedValue or player.Name
 end
 
--- Remote Spy
-local remoteLogs = {}
-local spyWindow, spyList, spyCountLabel
-local function initSpyUI()
-    if spyWindow then return end
-    spyWindow = Instance.new("Frame")
-    spyWindow.Size = UDim2.fromOffset(400, 300)
-    spyWindow.Position = UDim2.new(0.5, -200, 0.5, -150)
-    spyWindow.BackgroundColor3 = Color3.fromRGB(14,14,17)
-    spyWindow.BorderSizePixel = 0
-    spyWindow.Visible = false
-    spyWindow.ZIndex = 700
-    spyWindow.Parent = parentGui:FindFirstChild("BaseClickGui") or parentGui
-
-    local stroke = Instance.new("UIStroke"); stroke.Color = Color3.fromRGB(185,45,55); stroke.Parent = spyWindow
-    local title = Instance.new("TextLabel")
-    title.Size = UDim2.new(1,-30,0,24); title.Position = UDim2.fromOffset(8,0)
-    title.BackgroundTransparency = 1; title.Text = "🕵 Remote Spy Logger"
-    title.TextColor3 = Color3.fromRGB(245,245,248); title.Font = Enum.Font.Code
-    title.TextSize = 12; title.TextXAlignment = Enum.TextXAlignment.Left
-    title.ZIndex = 701; title.Parent = spyWindow
-
-    spyCountLabel = Instance.new("TextLabel")
-    spyCountLabel.Size = UDim2.fromOffset(60,24); spyCountLabel.Position = UDim2.new(1,-70,0,0)
-    spyCountLabel.BackgroundTransparency = 1; spyCountLabel.Text = "[0]"
-    spyCountLabel.TextColor3 = Color3.fromRGB(200,200,210); spyCountLabel.Font = Enum.Font.Code
-    spyCountLabel.TextSize = 11; spyCountLabel.ZIndex = 701; spyCountLabel.Parent = spyWindow
-
-    local closeBtn = Instance.new("TextButton")
-    closeBtn.Size = UDim2.fromOffset(20,20); closeBtn.Position = UDim2.new(1,-26,0,2)
-    closeBtn.BackgroundColor3 = Color3.fromRGB(60,20,25); closeBtn.Text = "X"
-    closeBtn.TextColor3 = Color3.fromRGB(255,255,255); closeBtn.Font = Enum.Font.Code
-    closeBtn.TextSize = 11; closeBtn.BorderSizePixel = 0
-    closeBtn.ZIndex = 702; closeBtn.Parent = spyWindow
-    closeBtn.MouseButton1Click:Connect(function() spyWindow.Visible = false end)
-
-    spyList = Instance.new("ScrollingFrame")
-    spyList.Size = UDim2.new(1,-16,1,-32); spyList.Position = UDim2.fromOffset(8,26)
-    spyList.BackgroundColor3 = Color3.fromRGB(18,18,22); spyList.BorderSizePixel = 0
-    spyList.ScrollBarThickness = 4; spyList.ScrollBarImageColor3 = Color3.fromRGB(185,45,55)
-    spyList.CanvasSize = UDim2.fromOffset(0,0)
-    spyList.ZIndex = 701; spyList.Parent = spyWindow
-
-    local dragStart, dragPos, dragging
-    title.InputBegan:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 then
-            dragging = true; dragStart = i.Position; dragPos = spyWindow.Position
-        end
-    end)
-    UserInputService.InputChanged:Connect(function(i)
-        if dragging and i.UserInputType == Enum.UserInputType.MouseMovement then
-            local d = i.Position - dragStart
-            spyWindow.Position = UDim2.fromOffset(dragPos.X.Offset + d.X, dragPos.Y.Offset + d.Y)
-        end
-    end)
-    UserInputService.InputEnded:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
-    end)
-end
-
-local function addSpyLog(name, method, args)
-    table.insert(remoteLogs, {name=name, method=method, args=args, time=os.time()})
-    if #remoteLogs > 200 then table.remove(remoteLogs, 1) end
-    if spyList then
-        local item = Instance.new("TextLabel")
-        item.Size = UDim2.new(1,-4,0,16)
-        item.Position = UDim2.fromOffset(2, (#remoteLogs-1)*16)
-        item.BackgroundTransparency = 1
-        item.Text = ("[%s] %s:%s"):format(os.date("%H:%M:%S", os.time()), name, method)
-        item.TextColor3 = Color3.fromRGB(200,210,220)
-        item.Font = Enum.Font.Code
-        item.TextSize = 10; item.TextXAlignment = Enum.TextXAlignment.Left
-        item.ZIndex = 702; item.Parent = spyList
-        spyList.CanvasSize = UDim2.fromOffset(0, #remoteLogs * 16 + 8)
-        spyCountLabel.Text = "[" .. #remoteLogs .. "]"
-    end
-end
-
-pcall(function()
-    if hookmetamethod and getnamecallmethod and checkcaller then
-        local oldNc
-        oldNc = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
-            if state.remoteSpyEnabled and not checkcaller() then
-                local method = getnamecallmethod()
-                if method == "FireServer" or method == "InvokeServer" then
-                    addSpyLog(self:GetFullName(), method, {...})
-                end
-            end
-            return oldNc(self, ...)
-        end))
-    end
-end)
-
 player.Idled:Connect(function()
     if state.antiAfkEnabled then
-        VirtualUser:CaptureController()
-        VirtualUser:ClickButton2(Vector2.new())
+        VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.new())
     end
 end)
 
 UserInputService.InputBegan:Connect(function(input, processed)
     if processed then return end
     if input.KeyCode == Enum.KeyCode.T and state.clickTPEnabled then
-        local m = player:GetMouse()
-        local t = m.Hit
-        if t and getRoot() then
-            getRoot().CFrame = CFrame.new(t.Position + Vector3.new(0,3,0))
-        end
+        local m = player:GetMouse(); local t = m.Hit
+        if t and getRoot() then getRoot().CFrame = CFrame.new(t.Position + Vector3.new(0,3,0)) end
     end
 end)
 
@@ -684,12 +569,14 @@ local function enableDrag(handle, target)
     end)
 end
 
+-- Main Toggle Button (نزلناه تحت)
 local modeBtn = Instance.new("ImageButton")
-modeBtn.Size = UDim2.fromOffset(38,38); modeBtn.Position = UDim2.fromOffset(14,14)
+modeBtn.Size = UDim2.fromOffset(38,38); modeBtn.Position = UDim2.fromOffset(14, 100) 
 modeBtn.BackgroundColor3 = Color3.fromRGB(16,16,19); modeBtn.BorderSizePixel = 0
 modeBtn.Image = ICON_CLOSE; modeBtn.ImageColor3 = Color3.fromRGB(235,70,80)
 modeBtn.ZIndex = 650; modeBtn.Parent = sg
 local ms = Instance.new("UIStroke"); ms.Color = Color3.fromRGB(185,45,55); ms.Thickness = 1.3; ms.Parent = modeBtn
+local mc = Instance.new("UICorner"); mc.CornerRadius = UDim.new(0,6); mc.Parent = modeBtn
 enableDrag(modeBtn, modeBtn)
 
 local isGuiOpen = true
@@ -701,42 +588,96 @@ local function toggleGui()
 end
 modeBtn.MouseButton1Click:Connect(toggleGui)
 
+-- Search Box (نزلناه تحت)
 local searchBox = Instance.new("TextBox")
-searchBox.Size = UDim2.fromOffset(152,22); searchBox.Position = UDim2.fromOffset(60,16)
+searchBox.Size = UDim2.fromOffset(152,22); searchBox.Position = UDim2.fromOffset(60, 108)
 searchBox.BackgroundColor3 = Color3.fromRGB(16,16,19); searchBox.BorderSizePixel = 0
 searchBox.PlaceholderText = "Search..."; searchBox.PlaceholderColor3 = Color3.fromRGB(130,135,145)
 searchBox.TextColor3 = Color3.fromRGB(240,244,250); searchBox.Font = Enum.Font.Code
 searchBox.TextSize = 11; searchBox.ClearTextOnFocus = false; searchBox.ZIndex = 520; searchBox.Parent = guiHolder
 local ss = Instance.new("UIStroke"); ss.Color = Color3.fromRGB(90,95,110); ss.Thickness = 1; ss.Parent = searchBox
+local sc = Instance.new("UICorner"); sc.CornerRadius = UDim.new(0,6); sc.Parent = searchBox
 enableDrag(searchBox, searchBox)
 
+-- ================== SIDEBAR (القائمة الجانبية المطورة) ==================
+local sidebar = Instance.new("ScrollingFrame")
+sidebar.Name = "Sidebar"
+sidebar.Size = UDim2.fromOffset(120, 380)
+sidebar.Position = UDim2.fromOffset(14, 150)
+sidebar.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+sidebar.BorderSizePixel = 0
+sidebar.ScrollBarThickness = 2
+sidebar.ScrollBarImageColor3 = Color3.fromRGB(185, 45, 55)
+sidebar.ZIndex = 450
+sidebar.Parent = guiHolder
+
+local sideCorner = Instance.new("UICorner"); sideCorner.CornerRadius = UDim.new(0,8); sideCorner.Parent = sidebar
+local sideStroke = Instance.new("UIStroke"); sideStroke.Color = Color3.fromRGB(50, 50, 60); sideStroke.Thickness = 1; sideStroke.Parent = sidebar
+
+local sideLayout = Instance.new("UIListLayout")
+sideLayout.Padding = UDim.new(0, 4)
+sideLayout.SortOrder = Enum.SortOrder.LayoutOrder
+sideLayout.Parent = sidebar
+
+local sidePadding = Instance.new("UIPadding")
+sidePadding.PaddingTop = UDim.new(0, 6)
+sidePadding.PaddingLeft = UDim.new(0, 6)
+sidePadding.PaddingRight = UDim.new(0, 6)
+sidePadding.Parent = sidebar
+
+local sideButtons = {}
 local allColumns = {}
+
 local function createColumn(title, headerColor)
     local colWidth, rowHeight, headerHeight = 152, 20, 22
     local col = Instance.new("Frame")
     col.Size = UDim2.fromOffset(colWidth, headerHeight)
-    col.BackgroundColor3 = Color3.fromRGB(16,16,18); col.BorderSizePixel = 0
+    col.Position = UDim2.fromOffset(145, 150) -- فتح القائمة جنب السايدبار
+    col.BackgroundColor3 = Color3.fromRGB(18, 18, 22); col.BorderSizePixel = 0
     col.ZIndex = 410; col.Parent = guiHolder
-    local cbd = Instance.new("UIStroke"); cbd.Color = Color3.fromRGB(55,55,62); cbd.Parent = col
+    col.Visible = false 
+    
+    local cCorner = Instance.new("UICorner"); cCorner.CornerRadius = UDim.new(0,6); cCorner.Parent = col
+    local cbd = Instance.new("UIStroke"); cbd.Color = Color3.fromRGB(50,50,60); cbd.Parent = col
 
     local head = Instance.new("TextButton")
     head.Size = UDim2.new(1,0,0,headerHeight); head.BackgroundColor3 = headerColor
     head.BorderSizePixel = 0; head.Text = ""; head.AutoButtonColor = false
     head.ZIndex = 415; head.Parent = col
+    
+    local hCorner = Instance.new("UICorner"); hCorner.CornerRadius = UDim.new(0,6); hCorner.Parent = head
 
     local titleLbl = Instance.new("TextLabel")
-    titleLbl.Size = UDim2.new(0.74,-6,1,0); titleLbl.Position = UDim2.fromOffset(6,0)
+    titleLbl.Size = UDim2.new(0.65,-6,1,0); titleLbl.Position = UDim2.fromOffset(6,0)
     titleLbl.BackgroundTransparency = 1; titleLbl.Text = title
-    titleLbl.TextColor3 = Color3.fromRGB(245,245,248); titleLbl.Font = Enum.Font.Code
+    titleLbl.TextColor3 = Color3.fromRGB(245,245,248); titleLbl.Font = Enum.Font.GothamBold
     titleLbl.TextSize = 12; titleLbl.TextXAlignment = Enum.TextXAlignment.Left
     titleLbl.ZIndex = 416; titleLbl.Parent = head
 
     local countLbl = Instance.new("TextLabel")
-    countLbl.Size = UDim2.new(0.26,-6,1,0); countLbl.Position = UDim2.new(0.74,0,0,0)
+    countLbl.Size = UDim2.new(0.25,-6,1,0); countLbl.Position = UDim2.new(0.65,0,0,0)
     countLbl.BackgroundTransparency = 1; countLbl.Text = "[0]"
-    countLbl.TextColor3 = Color3.fromRGB(245,245,248); countLbl.Font = Enum.Font.Code
+    countLbl.TextColor3 = Color3.fromRGB(200,200,210); countLbl.Font = Enum.Font.Code
     countLbl.TextSize = 11; countLbl.TextXAlignment = Enum.TextXAlignment.Right
     countLbl.ZIndex = 416; countLbl.Parent = head
+
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Size = UDim2.fromOffset(18, 18); closeBtn.Position = UDim2.new(1, -22, 0, 2)
+    closeBtn.BackgroundColor3 = Color3.fromRGB(80, 20, 25); closeBtn.Text = "X"
+    closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255); closeBtn.Font = Enum.Font.GothamBold
+    closeBtn.TextSize = 10; closeBtn.BorderSizePixel = 0
+    closeBtn.ZIndex = 420; closeBtn.Parent = head
+    
+    local xCorner = Instance.new("UICorner"); xCorner.CornerRadius = UDim.new(0,4); xCorner.Parent = closeBtn
+    
+    closeBtn.MouseButton1Click:Connect(function()
+        col.Visible = false
+        for _, sb in ipairs(sideButtons) do
+            if sb.Name == title then 
+                TweenService:Create(sb, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(35, 35, 45), TextColor3 = Color3.fromRGB(180, 180, 190)}):Play()
+            end
+        end
+    end)
 
     local scrollBody = Instance.new("ScrollingFrame")
     scrollBody.Size = UDim2.new(1,0,0,0); scrollBody.Position = UDim2.fromOffset(0,headerHeight)
@@ -842,13 +783,13 @@ local function createColumn(title, headerColor)
         moduleCount += 1; countLbl.Text = "[" .. moduleCount .. "]"
         local b = Instance.new("TextButton")
         b.Size = UDim2.new(1,0,0,rowHeight); b.BorderSizePixel = 0
-        b.Font = Enum.Font.Code; b.TextSize = 12; b.TextXAlignment = Enum.TextXAlignment.Left
+        b.Font = Enum.Font.Gotham; b.TextSize = 12; b.TextXAlignment = Enum.TextXAlignment.Left
         b.ZIndex = 414; b.Parent = scrollBody
         local active = init
         local function paint()
             b.Text = " " .. name
             b.TextColor3 = active and headerColor or Color3.fromRGB(185,188,194)
-            b.BackgroundColor3 = active and Color3.fromRGB(36,20,23) or Color3.fromRGB(20,20,23)
+            b.BackgroundColor3 = active and Color3.fromRGB(45,25,30) or Color3.fromRGB(25,25,30)
         end
         paint()
         local entry = {keyword=string.lower(name), mainBtn=b, mainHeight=rowHeight, subItems={}, subOpen=false, matchedSearch=true}
@@ -862,8 +803,8 @@ local function createColumn(title, headerColor)
     local function addAction(name, accent, cb)
         moduleCount += 1; countLbl.Text = "[" .. moduleCount .. "]"
         local b = Instance.new("TextButton")
-        b.Size = UDim2.new(1,0,0,rowHeight); b.BackgroundColor3 = Color3.fromRGB(24,24,28)
-        b.BorderSizePixel = 0; b.Font = Enum.Font.Code; b.TextSize = 11
+        b.Size = UDim2.new(1,0,0,rowHeight); b.BackgroundColor3 = Color3.fromRGB(30,30,36)
+        b.BorderSizePixel = 0; b.Font = Enum.Font.Gotham; b.TextSize = 11
         b.TextColor3 = accent or Color3.fromRGB(235,195,70); b.TextXAlignment = Enum.TextXAlignment.Left
         b.Text = " " .. name; b.ZIndex = 414; b.Parent = scrollBody
         local entry = {keyword=string.lower(name), mainBtn=b, mainHeight=rowHeight, subItems={}, subOpen=false, matchedSearch=true}
@@ -875,10 +816,10 @@ local function createColumn(title, headerColor)
         moduleCount += 1; countLbl.Text = "[" .. moduleCount .. "]"
         local h = 22
         local tb = Instance.new("TextBox")
-        tb.Size = UDim2.new(1,0,0,h); tb.BackgroundColor3 = Color3.fromRGB(22,22,27)
+        tb.Size = UDim2.new(1,0,0,h); tb.BackgroundColor3 = Color3.fromRGB(25,25,30)
         tb.BorderSizePixel = 0; tb.PlaceholderText = placeholder
         tb.PlaceholderColor3 = Color3.fromRGB(135,140,150); tb.Text = ""
-        tb.TextColor3 = Color3.fromRGB(240,244,250); tb.Font = Enum.Font.Code
+        tb.TextColor3 = Color3.fromRGB(240,244,250); tb.Font = Enum.Font.Gotham
         tb.TextSize = 11; tb.TextXAlignment = Enum.TextXAlignment.Left
         tb.ClearTextOnFocus = false; tb.ZIndex = 414; tb.Parent = scrollBody
         local entry = {keyword=string.lower(placeholder.." input"), mainBtn=tb, mainHeight=h, subItems={}, subOpen=false, matchedSearch=true}
@@ -886,7 +827,7 @@ local function createColumn(title, headerColor)
         table.insert(entries, entry); layoutItems(); return subApi(entry)
     end
 
-    local obj = {frame=col, addToggle=addToggle, addAction=addAction, addTextInput=addTextInput, applyFilter=applyFilter}
+    local obj = {frame=col, title=title, addToggle=addToggle, addAction=addAction, addTextInput=addTextInput, applyFilter=applyFilter}
     table.insert(allColumns, obj)
     return obj
 end
@@ -899,7 +840,7 @@ end)
 -- ================== COLUMNS ==================
 local RED = Color3.fromRGB(185,45,55)
 
--- Movement
+-- 1. Movement
 local movCol = createColumn("Movement", RED)
 local sM = movCol.addToggle("Speed", false, function(on) state.speedEnabled = on; applyCharacterStats() end)
 sM.addSubCycle("Value", {24,36,55,80,120}, 2, function(v) state.speedValue = v; if state.speedEnabled then applyCharacterStats() end end)
@@ -917,7 +858,7 @@ movCol.addToggle("Freeze", false, function(on)
     local root = getRoot(); if root and not on then root.Anchored = false end
 end)
 
--- Combat
+-- 2. Combat
 local cmbCol = createColumn("Combat", RED)
 local aM = cmbCol.addToggle("Aimbot", false, function(on) state.aimbotEnabled = on end)
 aM.addSubCycle("FOV", {80,150,200,300}, 3, function(v) state.aimbotFOV = v end)
@@ -929,7 +870,7 @@ cmbCol.addToggle("Fast Attack", false, function(on) state.fastAttackEnabled = on
 cmbCol.addToggle("Auto Parry", false, function(on) state.autoParryEnabled = on end)
 cmbCol.addToggle("Auto Clicker", false, function(on) state.autoClickEnabled = on end)
 
--- Protection
+-- 3. Protection
 local protCol = createColumn("Protection", Color3.fromRGB(110,60,180))
 protCol.addToggle("Anti-Fling", false, function(on) state.antiFlingEnabled = on end)
 protCol.addToggle("Anti-Void", false, function(on) state.antiVoidEnabled = on end)
@@ -938,7 +879,7 @@ protCol.addToggle("Anti-Teleport", false, function(on) state.antiTpEnabled = on 
 protCol.addToggle("Anti-AFK", true, function(on) state.antiAfkEnabled = on end)
 protCol.addToggle("Local Godmode", false, function(on) state.godmodeEnabled = on end)
 
--- Visuals
+-- 4. Visuals
 local visCol = createColumn("Visuals", RED)
 local eM = visCol.addToggle("Player ESP", false, function(on) state.espEnabled = on; refreshESP() end)
 eM.addSubCycle("Names", {true,false}, 1, function(v) state.espNames = v; clearESP(); refreshESP() end)
@@ -948,7 +889,7 @@ visCol.addToggle("X-Ray", false, function(on) state.xrayEnabled = on; applyXray(
 local fovM = visCol.addToggle("FOV Changer", false, function(on) state.fovEnabled = on; applyFOV() end)
 fovM.addSubCycle("Value", {50,70,90,110,130}, 2, function(v) state.fovValue = v; if state.fovEnabled then applyFOV() end end)
 
--- Auto
+-- 5. Auto
 local autoCol = createColumn("Auto", Color3.fromRGB(70,160,110))
 local afM = autoCol.addToggle("Auto Farm", false, function(on) state.autoFarmEnabled = on end)
 afM.addSubCycle("Keyword", {"coin","cash","money","gem","crystal","orb","drop","reward","egg","chest"}, 1, function(v) state.autoFarmKeyword = v end)
@@ -956,7 +897,7 @@ autoCol.addToggle("Auto Interact", false, function(on) state.autoInteractEnabled
 autoCol.addToggle("Auto Heal", false, function(on) state.autoHealEnabled = on end)
 autoCol.addToggle("Fire Touch", false, function(on) state.fireTouchEnabled = on end)
 
--- Trolling
+-- 6. Trolling
 local trollCol = createColumn("Trolling", Color3.fromRGB(200,120,50))
 local csp = trollCol.addToggle("Chat Spam", false, function(on) state.chatSpamEnabled = on end)
 csp.addSubCycle("Message", {"GG","ez","XD","join my team","1v1 me"}, 1, function(v) state.chatSpamMsg = v end)
@@ -965,13 +906,9 @@ trollCol.addToggle("Invisible", false, function(on) state.invisibleEnabled = on;
 trollCol.addToggle("Bring All", false, function(on) state.bringAllEnabled = on end)
 trollCol.addToggle("Spam Explosions", false, function(on) state.spamExplosionEnabled = on end)
 
--- Misc
-local miscCol = createColumn("Misc", RED)
-miscCol.addTextInput("اكتب هنا...", function(txt)
-    state.typedValue = txt
-    if state.nametagEnabled then applyNametag() end
-end)
-miscCol.addToggle("Camera Lock", false, function(on)
+-- 7. Player
+local plrCol = createColumn("Player", RED)
+plrCol.addToggle("Camera Lock", false, function(on)
     state.camLockEnabled = on
     if on then
         local nearest, nd = nil, math.huge
@@ -987,47 +924,18 @@ miscCol.addToggle("Camera Lock", false, function(on)
         state.camLockTarget = nearest
     else state.camLockTarget = nil end
 end)
-miscCol.addToggle("Click TP (T)", false, function(on) state.clickTPEnabled = on end)
-local sM2 = miscCol.addToggle("Character Size", false, function(on) state.charSizeEnabled = on; applyCharSize() end)
+local sM2 = plrCol.addToggle("Character Size", false, function(on) state.charSizeEnabled = on; applyCharSize() end)
 sM2.addSubCycle("Scale", {0.5,1,1.5,2,3}, 2, function(v) state.charSizeValue = v; if state.charSizeEnabled then applyCharSize() end end)
-
-miscCol.addAction("💾 Save Position", Color3.fromRGB(110,200,255), function()
+plrCol.addAction("💾 Save Position", Color3.fromRGB(110,200,255), function()
     local root = getRoot()
     if root then state.savedPosition = root.CFrame; notify("💾 تم حفظ الموقع", Color3.fromRGB(110,235,155)) end
 end)
-miscCol.addAction("📂 Load Position", Color3.fromRGB(110,200,255), function()
+plrCol.addAction("📂 Load Position", Color3.fromRGB(110,200,255), function()
     local root = getRoot()
     if root and state.savedPosition then root.CFrame = state.savedPosition; notify("📂 تم تحميل الموقع", Color3.fromRGB(110,235,155)) end
 end)
-
-miscCol.addToggle("Remote Spy", false, function(on)
-    state.remoteSpyEnabled = on
-    if on then
-        initSpyUI(); spyWindow.Visible = true
-        notify("🕵 Remote Spy مفعّل", Color3.fromRGB(180,130,255))
-    elseif spyWindow then spyWindow.Visible = false end
-end)
-
--- Reset Layout Button
-miscCol.addAction("🔄 Reset UI Layout", Color3.fromRGB(200,200,100), function()
-    for i, colObj in ipairs(allColumns) do
-        local colIdx = (i - 1) % 2
-        local rowIdx = math.floor((i - 1) / 2)
-        colObj.frame.Position = UDim2.fromOffset(60 + colIdx * 160, 64 + rowIdx * 200)
-    end
-    notify("🔄 تم إعادة ترتيب القوائم", Color3.fromRGB(110,235,155))
-end)
-
-miscCol.addAction("♻ Reset All", Color3.fromRGB(255,110,110), function()
-    for k, v in pairs(state) do if type(v) == "boolean" then state[k] = false end end
-    stopFly(); clearESP(); applyCharacterStats(); applyFullbright()
-    applyNoFog(); applyFOV(); applyXray(); applyCharSize(); applyInvisible(false)
-    local root = getRoot(); if root then root.Anchored = false end
-    notify("♻ تم إعادة ضبط كل شيء")
-end)
-
-miscCol.addAction("🔄 Rejoin", Color3.fromRGB(110,200,255), function() TeleportService:Teleport(game.PlaceId, player) end)
-miscCol.addAction("🌐 Server Hop", Color3.fromRGB(110,200,255), function()
+plrCol.addAction("🔄 Rejoin", Color3.fromRGB(110,200,255), function() TeleportService:Teleport(game.PlaceId, player) end)
+plrCol.addAction("🌐 Server Hop", Color3.fromRGB(110,200,255), function()
     local url = ("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Desc&limit=100"):format(game.PlaceId)
     local ok, res = pcall(function() return HttpService:JSONDecode(game:HttpGet(url)) end)
     if ok and res and res.data then
@@ -1035,14 +943,13 @@ miscCol.addAction("🌐 Server Hop", Color3.fromRGB(110,200,255), function()
         for _, s in ipairs(res.data) do
             if s.playing < s.maxPlayers and s.id ~= game.JobId then table.insert(servers, s.id) end
         end
-        if #servers > 0 then
-            TeleportService:TeleportToPlaceInstance(game.PlaceId, servers[math.random(1,#servers)], player)
-        end
+        if #servers > 0 then TeleportService:TeleportToPlaceInstance(game.PlaceId, servers[math.random(1,#servers)], player) end
     end
 end)
 
--- Teleport
+-- 8. Teleport
 local tpCol = createColumn("Teleport", RED)
+tpCol.addToggle("Click TP (T)", false, function(on) state.clickTPEnabled = on end)
 tpCol.addAction("TP to Random Player", Color3.fromRGB(180,130,255), function()
     local others = {}
     for _, o in ipairs(Players:GetPlayers()) do
@@ -1053,7 +960,6 @@ tpCol.addAction("TP to Random Player", Color3.fromRGB(180,130,255), function()
         getRoot().CFrame = t.Character.HumanoidRootPart.CFrame + Vector3.new(3,0,0)
     end
 end)
-
 for _, other in ipairs(Players:GetPlayers()) do
     if other ~= player then
         tpCol.addAction("TP to " .. other.Name, Color3.fromRGB(180,130,255), function()
@@ -1064,13 +970,50 @@ for _, other in ipairs(Players:GetPlayers()) do
     end
 end
 
--- ================== ARRANGE COLUMNS (GRID LAYOUT FOR MOBILE) ==================
--- نرتبهم 2 في كل صف عشان تناسب الجوال وما تطلع برا الشاشة
-for i, c in ipairs(allColumns) do
-    local colIdx = (i - 1) % 2
-    local rowIdx = math.floor((i - 1) / 2)
-    c.frame.Position = UDim2.fromOffset(60 + colIdx * 160, 64 + rowIdx * 200)
+-- 9. Misc
+local miscCol = createColumn("Misc", RED)
+miscCol.addTextInput("اكتب هنا...", function(txt)
+    state.typedValue = txt
+    if state.nametagEnabled then applyNametag() end
+end)
+miscCol.addAction("♻ Reset All", Color3.fromRGB(255,110,110), function()
+    for k, v in pairs(state) do if type(v) == "boolean" then state[k] = false end end
+    stopFly(); clearESP(); applyCharacterStats(); applyFullbright()
+    applyNoFog(); applyFOV(); applyXray(); applyCharSize(); applyInvisible(false)
+    local root = getRoot(); if root then root.Anchored = false end
+    notify("♻ تم إعادة ضبط كل شيء")
+end)
+
+-- ================== POPULATE SIDEBAR ==================
+for i, colObj in ipairs(allColumns) do
+    local btn = Instance.new("TextButton")
+    btn.Name = colObj.title
+    btn.Size = UDim2.new(1, -8, 0, 30)
+    btn.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+    btn.Text = colObj.title
+    btn.TextColor3 = Color3.fromRGB(180, 180, 190)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 12
+    btn.BorderSizePixel = 0
+    btn.ZIndex = 451
+    btn.LayoutOrder = i
+    btn.Parent = sidebar
+    
+    local bCorner = Instance.new("UICorner"); bCorner.CornerRadius = UDim.new(0,6); bCorner.Parent = btn
+    
+    btn.MouseButton1Click:Connect(function()
+        colObj.frame.Visible = not colObj.frame.Visible
+        if colObj.frame.Visible then
+            -- فتح القائمة جنب السايدبار
+            colObj.frame.Position = UDim2.fromOffset(145, 150 + (math.random(-5, 5)))
+            TweenService:Create(btn, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(185, 45, 55), TextColor3 = Color3.fromRGB(255, 255, 255)}):Play()
+        else
+            TweenService:Create(btn, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(35, 35, 45), TextColor3 = Color3.fromRGB(180, 180, 190)}):Play()
+        end
+    end)
+    
+    table.insert(sideButtons, btn)
 end
 
 applyCharacterStats()
-notify("✅ Script v6 Loaded — Mobile Fixed!", Color3.fromRGB(110,235,155))
+notify("✅ Script v8 Loaded — Modern UI", Color3.fromRGB(110,235,155))

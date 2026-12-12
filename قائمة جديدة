@@ -1,0 +1,406 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+
+local function getGuiParent()
+	local ok, core = pcall(function()
+		return game:GetService("CoreGui")
+	end)
+	if ok and core then
+		return core
+	end
+	return player:WaitForChild("PlayerGui")
+end
+
+local parentGui = getGuiParent()
+if parentGui:FindFirstChild("BaseClickGui") then
+	parentGui.BaseClickGui:Destroy()
+end
+
+local ICON_OPEN = "rbxassetid://6031094678"
+local ICON_CLOSE = "rbxassetid://6031094675"
+local MAX_COLUMN_BODY_HEIGHT = 155
+
+-- ==========================================
+-- [1] بيانات وحالة الميزات (أضف متغيراتك هنا)
+-- ==========================================
+local state = {
+	speedEnabled = false,
+	speedValue = 36,
+
+	jumpEnabled = false,
+	jumpValue = 95,
+
+	espEnabled = false,
+}
+
+-- ==========================================
+-- [2] منطق الميزات (أضف دوال الميزات هنا)
+-- ==========================================
+local function applyCharacterStats()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+
+	hum.WalkSpeed = state.speedEnabled and state.speedValue or 16
+	hum.UseJumpPower = true
+	hum.JumpPower = state.jumpEnabled and state.jumpValue or 50
+end
+
+local function refreshPlayerESP()
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= player and other.Character then
+			local old = other.Character:FindFirstChild("SimpleESP")
+			if old then old:Destroy() end
+
+			if state.espEnabled then
+				local h = Instance.new("Highlight")
+				h.Name = "SimpleESP"
+				h.FillColor = Color3.fromRGB(220, 50, 60)
+				h.OutlineColor = Color3.fromRGB(255, 255, 255)
+				h.FillTransparency = 0.6
+				h.Parent = other.Character
+			end
+		end
+	end
+end
+
+player.CharacterAdded:Connect(function()
+	task.wait(0.25)
+	applyCharacterStats()
+	if state.espEnabled then
+		refreshPlayerESP()
+	end
+end)
+
+Players.PlayerAdded:Connect(function(p)
+	p.CharacterAdded:Connect(function()
+		task.wait(0.25)
+		if state.espEnabled then
+			refreshPlayerESP()
+		end
+	end)
+end)
+
+-- ==========================================
+-- [3] بناء الواجهة (ClickGUI + Scroll + Drag)
+-- ==========================================
+local sg = Instance.new("ScreenGui")
+sg.Name = "BaseClickGui"
+sg.ResetOnSpawn = false
+sg.IgnoreGuiInset = true
+sg.DisplayOrder = 10000
+sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+sg.Parent = parentGui
+
+local guiHolder = Instance.new("Frame")
+guiHolder.Name = "ColumnsHolder"
+guiHolder.Size = UDim2.fromScale(1, 1)
+guiHolder.BackgroundTransparency = 1
+guiHolder.ZIndex = 400
+guiHolder.Parent = sg
+
+local function enableDrag(handle, target)
+	local dragging = false
+	local startInput, startFramePos
+
+	handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			startInput = input.Position
+			startFramePos = target.Position
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - startInput
+			local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+			local maxX = math.max(0, vp.X - target.AbsoluteSize.X)
+			local maxY = math.max(0, vp.Y - target.AbsoluteSize.Y)
+			local x = math.clamp(startFramePos.X.Offset + delta.X, 0, maxX)
+			local y = math.clamp(startFramePos.Y.Offset + delta.Y, 0, maxY)
+			target.Position = UDim2.fromOffset(x, y)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+end
+
+local modeBtn = Instance.new("ImageButton")
+modeBtn.Name = "ModeIconButton"
+modeBtn.Size = UDim2.fromOffset(38, 38)
+modeBtn.Position = UDim2.fromOffset(14, 64)
+modeBtn.BackgroundColor3 = Color3.fromRGB(16, 16, 19)
+modeBtn.BackgroundTransparency = 0.05
+modeBtn.BorderSizePixel = 0
+modeBtn.Image = ICON_CLOSE
+modeBtn.ImageColor3 = Color3.fromRGB(235, 70, 80)
+modeBtn.ZIndex = 650
+modeBtn.Parent = sg
+
+local modeStroke = Instance.new("UIStroke")
+modeStroke.Color = Color3.fromRGB(185, 45, 55)
+modeStroke.Thickness = 1.3
+modeStroke.Parent = modeBtn
+
+enableDrag(modeBtn, modeBtn)
+
+local isGuiOpen = true
+modeBtn.MouseButton1Click:Connect(function()
+	isGuiOpen = not isGuiOpen
+	guiHolder.Visible = isGuiOpen
+	modeBtn.Image = isGuiOpen and ICON_CLOSE or ICON_OPEN
+	modeBtn.ImageColor3 = isGuiOpen and Color3.fromRGB(235, 70, 80) or Color3.fromRGB(110, 235, 155)
+end)
+
+local allColumns = {}
+
+local function createColumn(title, headerColor)
+	local colWidth = 152
+	local rowHeight = 20
+	local headerHeight = 22
+
+	local col = Instance.new("Frame")
+	col.Name = title .. "_Col"
+	col.Size = UDim2.fromOffset(colWidth, headerHeight)
+	col.Position = UDim2.fromOffset(60, 64)
+	col.BackgroundColor3 = Color3.fromRGB(16, 16, 18)
+	col.BackgroundTransparency = 0.14
+	col.BorderSizePixel = 0
+	col.ZIndex = 410
+	col.Parent = guiHolder
+
+	local colBorder = Instance.new("UIStroke")
+	colBorder.Color = Color3.fromRGB(55, 55, 62)
+	colBorder.Thickness = 1
+	colBorder.Parent = col
+
+	local head = Instance.new("TextButton")
+	head.Size = UDim2.new(1, 0, 0, headerHeight)
+	head.Position = UDim2.fromOffset(0, 0)
+	head.BackgroundColor3 = headerColor
+	head.BackgroundTransparency = 0.08
+	head.BorderSizePixel = 0
+	head.Text = ""
+	head.AutoButtonColor = false
+	head.ZIndex = 415
+	head.Parent = col
+
+	local titleLbl = Instance.new("TextLabel")
+	titleLbl.Size = UDim2.new(0.74, -6, 1, 0)
+	titleLbl.Position = UDim2.fromOffset(6, 0)
+	titleLbl.BackgroundTransparency = 1
+	titleLbl.Text = title
+	titleLbl.TextColor3 = Color3.fromRGB(245, 245, 248)
+	titleLbl.Font = Enum.Font.Code
+	titleLbl.TextSize = 12
+	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	titleLbl.ZIndex = 416
+	titleLbl.Parent = head
+
+	local countLbl = Instance.new("TextLabel")
+	countLbl.Size = UDim2.new(0.26, -6, 1, 0)
+	countLbl.Position = UDim2.new(0.74, 0, 0, 0)
+	countLbl.BackgroundTransparency = 1
+	countLbl.Text = "[0]"
+	countLbl.TextColor3 = Color3.fromRGB(245, 245, 248)
+	countLbl.Font = Enum.Font.Code
+	countLbl.TextSize = 11
+	countLbl.TextXAlignment = Enum.TextXAlignment.Right
+	countLbl.ZIndex = 416
+	countLbl.Parent = head
+
+	local scrollBody = Instance.new("ScrollingFrame")
+	scrollBody.Name = "ScrollBody"
+	scrollBody.Size = UDim2.new(1, 0, 0, 0)
+	scrollBody.Position = UDim2.fromOffset(0, headerHeight)
+	scrollBody.BackgroundTransparency = 1
+	scrollBody.BorderSizePixel = 0
+	scrollBody.ScrollBarThickness = 3
+	scrollBody.ScrollBarImageColor3 = headerColor
+	scrollBody.ScrollingEnabled = false
+	scrollBody.CanvasSize = UDim2.fromOffset(0, 0)
+	scrollBody.ZIndex = 412
+	scrollBody.Parent = col
+
+	enableDrag(head, col)
+
+	local entries = {}
+	local expanded = true
+	local moduleCount = 0
+
+	local function layoutItems()
+		local contentHeight = 0
+		for _, entry in ipairs(entries) do
+			entry.mainBtn.Visible = expanded
+			if expanded then
+				entry.mainBtn.Position = UDim2.fromOffset(0, contentHeight)
+				contentHeight += rowHeight
+
+				for _, subBtn in ipairs(entry.subBtns) do
+					subBtn.Visible = entry.subOpen
+					if entry.subOpen then
+						subBtn.Position = UDim2.fromOffset(0, contentHeight)
+						contentHeight += (rowHeight - 1)
+					end
+				end
+			else
+				for _, subBtn in ipairs(entry.subBtns) do
+					subBtn.Visible = false
+				end
+			end
+		end
+
+		if not expanded then
+			scrollBody.Visible = false
+			scrollBody.Size = UDim2.new(1, 0, 0, 0)
+			scrollBody.CanvasSize = UDim2.fromOffset(0, 0)
+			scrollBody.ScrollingEnabled = false
+			col.Size = UDim2.fromOffset(colWidth, headerHeight)
+			return
+		end
+
+		scrollBody.Visible = contentHeight > 0
+		local needsScroll = contentHeight > MAX_COLUMN_BODY_HEIGHT
+		scrollBody.ScrollingEnabled = needsScroll
+		scrollBody.ScrollBarThickness = needsScroll and 3 or 0
+		scrollBody.CanvasSize = UDim2.fromOffset(0, contentHeight)
+
+		local widthOffset = needsScroll and -3 or 0
+		for _, entry in ipairs(entries) do
+			entry.mainBtn.Size = UDim2.new(1, widthOffset, 0, rowHeight)
+			for _, subBtn in ipairs(entry.subBtns) do
+				subBtn.Size = UDim2.new(1, widthOffset, 0, rowHeight - 1)
+			end
+		end
+
+		local visibleBodyHeight = math.min(contentHeight, MAX_COLUMN_BODY_HEIGHT)
+		scrollBody.Size = UDim2.new(1, 0, 0, visibleBodyHeight)
+		col.Size = UDim2.fromOffset(colWidth, headerHeight + visibleBodyHeight)
+	end
+
+	head.MouseButton1Click:Connect(function()
+		expanded = not expanded
+		layoutItems()
+	end)
+
+	local function addToggle(name, initVal, cb)
+		moduleCount += 1
+		countLbl.Text = "[" .. moduleCount .. "]"
+
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(1, 0, 0, rowHeight)
+		b.BorderSizePixel = 0
+		b.Font = Enum.Font.Code
+		b.TextSize = 12
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		b.ZIndex = 414
+		b.Parent = scrollBody
+
+		local active = initVal
+		local function paint()
+			b.Text = " " .. name
+			b.TextColor3 = active and headerColor or Color3.fromRGB(185, 188, 194)
+			b.BackgroundColor3 = active and Color3.fromRGB(36, 20, 23) or Color3.fromRGB(20, 20, 23)
+			b.BackgroundTransparency = active and 0.12 or 0.22
+		end
+		paint()
+
+		local entry = {
+			mainBtn = b,
+			subBtns = {},
+			subOpen = false,
+		}
+
+		b.MouseButton1Click:Connect(function()
+			active = not active
+			paint()
+			cb(active)
+		end)
+
+		table.insert(entries, entry)
+		layoutItems()
+
+		return {
+			addSubCycle = function(subLabel, vals, startIdx, subCb)
+				local idx = startIdx
+				local sb = Instance.new("TextButton")
+				sb.Size = UDim2.new(1, 0, 0, rowHeight - 1)
+				sb.BackgroundColor3 = Color3.fromRGB(14, 14, 17)
+				sb.BackgroundTransparency = 0.18
+				sb.BorderSizePixel = 0
+				sb.Font = Enum.Font.Code
+				sb.TextSize = 11
+				sb.TextColor3 = Color3.fromRGB(210, 216, 226)
+				sb.TextXAlignment = Enum.TextXAlignment.Left
+				sb.Text = "  • " .. subLabel .. ": " .. tostring(vals[idx]) .. " >"
+				sb.Visible = false
+				sb.ZIndex = 415
+				sb.Parent = scrollBody
+
+				sb.MouseButton1Click:Connect(function()
+					idx += 1
+					if idx > #vals then idx = 1 end
+					sb.Text = "  • " .. subLabel .. ": " .. tostring(vals[idx]) .. " >"
+					subCb(vals[idx])
+				end)
+
+				table.insert(entry.subBtns, sb)
+				entry.subOpen = true
+				layoutItems()
+			end
+		}
+	end
+
+	local colObj = {
+		frame = col,
+		addToggle = addToggle,
+	}
+	table.insert(allColumns, colObj)
+	return colObj
+end
+
+-- ==========================================
+-- [4] ربط الميزات بالأعمدة (أضف أزرارك هنا)
+-- ==========================================
+local moveCol = createColumn("Movement", Color3.fromRGB(185, 45, 55))
+local speedBtn = moveCol.addToggle("Speed", false, function(enabled)
+	state.speedEnabled = enabled
+	applyCharacterStats()
+end)
+speedBtn.addSubCycle("Val", {24, 36, 55, 80}, 2, function(val)
+	state.speedValue = val
+	if state.speedEnabled then
+		applyCharacterStats()
+	end
+end)
+
+local jumpBtn = moveCol.addToggle("HighJump", false, function(enabled)
+	state.jumpEnabled = enabled
+	applyCharacterStats()
+end)
+jumpBtn.addSubCycle("Val", {70, 95, 130, 175}, 2, function(val)
+	state.jumpValue = val
+	if state.jumpEnabled then
+		applyCharacterStats()
+	end
+end)
+
+local visualsCol = createColumn("Visuals", Color3.fromRGB(185, 45, 55))
+visualsCol.addToggle("PlayerESP", false, function(enabled)
+	state.espEnabled = enabled
+	refreshPlayerESP()
+end)
+
+-- ترتيب أولي للأعمدة جنب بعض
+for i, colObj in ipairs(allColumns) do
+	colObj.frame.Position = UDim2.fromOffset(60 + (i - 1) * 160, 64)
+end

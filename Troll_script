@@ -1,0 +1,1076 @@
+--[[ Extended Utility GUI v6 — Mobile Fixed + More Hacker Features ]]
+
+local Players           = game:GetService("Players")
+local UserInputService  = game:GetService("UserInputService")
+local RunService        = game:GetService("RunService")
+local Workspace         = game:GetService("Workspace")
+local Lighting          = game:GetService("Lighting")
+local TeleportService   = game:GetService("TeleportService")
+local VirtualUser       = game:GetService("VirtualUser")
+local HttpService       = game:GetService("HttpService")
+local TweenService      = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local camera = Workspace.CurrentCamera
+
+-- ================== GUI Parent ==================
+local function getGuiParent()
+    local ok, core = pcall(function() return game:GetService("CoreGui") end)
+    return (ok and core) or player:WaitForChild("PlayerGui")
+end
+local parentGui = getGuiParent()
+if parentGui:FindFirstChild("BaseClickGui") then parentGui.BaseClickGui:Destroy() end
+
+local ICON_OPEN, ICON_CLOSE = "rbxassetid://6031094678", "rbxassetid://6031094675"
+local MAX_COLUMN_BODY_HEIGHT = 175
+
+-- ================== State ==================
+local state = {
+    speedEnabled=false, speedValue=32,
+    jumpEnabled=false, jumpValue=90,
+    flyEnabled=false, flySpeed=60,
+    noclipEnabled=false, infJumpEnabled=false,
+    bhopEnabled=false, waterWalkEnabled=false,
+    antiVoidEnabled=false, wallWalkEnabled=false,
+    espEnabled=false, espNames=true,
+    fullbrightEnabled=false, noFogEnabled=false,
+    xrayEnabled=false, fovEnabled=false, fovValue=70,
+    killAuraEnabled=false, killAuraRange=20,
+    hitboxEnabled=false, hitboxSize=8,
+    fastAttackEnabled=false, autoParryEnabled=false,
+    aimbotEnabled=false, aimbotFOV=200,
+    autoClickEnabled=false, autoClickDelay=0.1,
+    antiFlingEnabled=false, antiKickEnabled=false, antiTpEnabled=false,
+    autoFarmEnabled=false, autoFarmKeyword="coin",
+    autoInteractEnabled=false, autoHealEnabled=false,
+    chatSpamEnabled=false, chatSpamMsg="GG", chatSpamDelay=1,
+    invisibleEnabled=false, nametagEnabled=false,
+    remoteSpyEnabled=false,
+    charSizeEnabled=false, charSizeValue=1,
+    antiAfkEnabled=true,
+    freezeEnabled=false, camLockEnabled=false, camLockTarget=nil,
+    clickTPEnabled=false,
+    godmodeEnabled=false,
+    fireTouchEnabled=false,
+    bringAllEnabled=false,
+    spamExplosionEnabled=false,
+    typedValue="",
+    savedPosition=nil,
+}
+
+local function getHum()  local c=player.Character; return c and c:FindFirstChildOfClass("Humanoid") end
+local function getRoot() local c=player.Character; return c and c:FindFirstChild("HumanoidRootPart") end
+
+-- ================== Notification ==================
+local notifyY = 10
+local function notify(text, color)
+    color = color or Color3.fromRGB(185,45,55)
+    local f = Instance.new("Frame")
+    f.Size = UDim2.fromOffset(240, 32)
+    f.Position = UDim2.new(1, -250, 0, notifyY)
+    f.BackgroundColor3 = Color3.fromRGB(20,20,25)
+    f.BorderSizePixel = 0
+    f.ZIndex = 999
+    f.Parent = parentGui:FindFirstChild("BaseClickGui") or parentGui
+    notifyY += 38
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0,4); c.Parent = f
+    local s = Instance.new("UIStroke"); s.Color = color; s.Thickness = 1; s.Parent = f
+    local l = Instance.new("TextLabel")
+    l.Size = UDim2.new(1,-12,1,0); l.Position = UDim2.fromOffset(8,0)
+    l.BackgroundTransparency = 1; l.Text = text
+    l.TextColor3 = Color3.fromRGB(230,230,240); l.Font = Enum.Font.Code
+    l.TextSize = 11; l.TextXAlignment = Enum.TextXAlignment.Left
+    l.ZIndex = 1000; l.Parent = f
+    task.spawn(function()
+        task.wait(2.2)
+        TweenService:Create(f, TweenInfo.new(0.4), {BackgroundTransparency=1}):Play()
+        TweenService:Create(l, TweenInfo.new(0.4), {TextTransparency=1}):Play()
+        task.wait(0.4); f:Destroy()
+        notifyY = math.max(10, notifyY - 38)
+    end)
+end
+
+-- ================== Character Stats & Mods ==================
+local function applyCharacterStats()
+    local hum = getHum(); if not hum then return end
+    hum.WalkSpeed = state.speedEnabled and state.speedValue or 16
+    hum.UseJumpPower = true
+    hum.JumpPower   = state.jumpEnabled and state.jumpValue or 50
+end
+
+-- Local Godmode
+RunService.Heartbeat:Connect(function()
+    if state.godmodeEnabled then
+        local hum = getHum()
+        if hum then
+            hum.MaxHealth = math.huge
+            hum.Health = math.huge
+        end
+    end
+end)
+
+-- Fire Touch Interest (Auto collect coins/parts by touching)
+local lastTouchTime = 0
+RunService.Heartbeat:Connect(function()
+    if not state.fireTouchEnabled then return end
+    local root = getRoot(); if not root then return end
+    if tick() - lastTouchTime < 0.1 then return end
+    lastTouchTime = tick()
+    for _, v in ipairs(Workspace:GetDescendants()) do
+        if v:IsA("BasePart") and not v.Anchored and v.Parent ~= player.Character then
+            pcall(function()
+                firetouchinterest(root, v, 0)
+                task.wait()
+                firetouchinterest(root, v, 1)
+            end)
+        end
+    end
+end)
+
+-- Bring All Players
+RunService.Heartbeat:Connect(function()
+    if not state.bringAllEnabled then return end
+    local root = getRoot(); if not root then return end
+    for _, o in ipairs(Players:GetPlayers()) do
+        if o ~= player and o.Character then
+            local oRoot = o.Character:FindFirstChild("HumanoidRootPart")
+            if oRoot then
+                oRoot.CFrame = root.CFrame + Vector3.new(math.random(-3,3), 0, math.random(-3,3))
+            end
+        end
+    end
+end)
+
+-- Spam Explosions
+RunService.Heartbeat:Connect(function()
+    if not state.spamExplosionEnabled then return end
+    local root = getRoot(); if not root then return end
+    local exp = Instance.new("Explosion")
+    exp.BlastRadius = 10
+    exp.BlastPressure = 50000
+    exp.Position = root.Position + Vector3.new(math.random(-10,10), 5, math.random(-10,10))
+    exp.Parent = Workspace
+    task.wait(0.05)
+end)
+
+-- Anti-Void
+RunService.Heartbeat:Connect(function()
+    if not state.antiVoidEnabled then return end
+    local root = getRoot()
+    if root and root.Position.Y < -50 then
+        root.CFrame = CFrame.new(0, 20, 0)
+        notify("⚠ Anti-Void: تم إنقاذك", Color3.fromRGB(110,235,155))
+    end
+end)
+
+-- Anti-Fling
+RunService.Stepped:Connect(function()
+    if not state.antiFlingEnabled then return end
+    local root = getRoot(); if not root then return end
+    for _, v in ipairs(root:GetChildren()) do
+        if v:IsA("BodyMover") and v.Name ~= "BodyVelocity" and v.Name ~= "BodyGyro" then
+            pcall(function() v:Destroy() end)
+        end
+    end
+    if root.AssemblyLinearVelocity.Magnitude > 150 then
+        root.AssemblyLinearVelocity = root.AssemblyLinearVelocity.Unit * 100
+    end
+end)
+
+-- Anti-Teleport
+local lastSafeCFrame
+RunService.Heartbeat:Connect(function()
+    if not state.antiTpEnabled then return end
+    local root = getRoot(); if not root then return end
+    if not lastSafeCFrame then lastSafeCFrame = root.CFrame; return end
+    local dist = (root.Position - lastSafeCFrame.Position).Magnitude
+    if dist > 500 and not state.flyEnabled then
+        root.CFrame = lastSafeCFrame
+        notify("⚠ Anti-TP: تم إرجاعك", Color3.fromRGB(255,150,100))
+    else
+        lastSafeCFrame = root.CFrame
+    end
+end)
+
+-- Anti-Kick
+pcall(function()
+    local oldKick
+    oldKick = hookfunction(Players.Kick, newcclosure(function(self, ...)
+        if self == player and state.antiKickEnabled then
+            notify("🛡 Anti-Kick: منع طردك", Color3.fromRGB(110,235,155))
+            return
+        end
+        return oldKick(self, ...)
+    end))
+end)
+
+-- Movement
+RunService.Stepped:Connect(function()
+    if state.noclipEnabled and player.Character then
+        for _, v in ipairs(player.Character:GetDescendants()) do
+            if v:IsA("BasePart") then v.CanCollide = false end
+        end
+    end
+end)
+
+UserInputService.JumpRequest:Connect(function()
+    if state.infJumpEnabled then
+        local hum = getHum(); if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    if not state.bhopEnabled then return end
+    local hum = getHum()
+    if hum and hum.FloorMaterial ~= Enum.Material.Air and UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+        hum.Jump = true
+    end
+end)
+
+RunService.Stepped:Connect(function()
+    if not state.waterWalkEnabled then return end
+    local char, root = player.Character, getRoot()
+    if not (char and root) then return end
+    local hit, pos = Workspace:FindPartOnRay(Ray.new(root.Position, Vector3.new(0,-6,0)), char)
+    if hit and hit.Material == Enum.Material.Water then
+        root.CFrame = CFrame.new(pos + Vector3.new(0,3.5,0))
+    end
+end)
+
+RunService.Stepped:Connect(function()
+    if not state.wallWalkEnabled then return end
+    local root = getRoot(); if not root then return end
+    local ray = Ray.new(root.Position, root.CFrame.LookVector * 5)
+    local hit, pos, normal = Workspace:FindPartOnRayWithIgnoreList(ray, {player.Character})
+    if hit and normal and math.abs(normal.Y) < 0.3 then
+        root.CFrame = CFrame.lookAt(root.Position, root.Position + root.CFrame.LookVector, -normal)
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    if state.freezeEnabled then
+        local root = getRoot(); if root then root.Anchored = true end
+    end
+end)
+
+-- Fly
+local flyConn, bv, bg
+local function startFly()
+    local root = getRoot(); if not root then return end
+    bv = Instance.new("BodyVelocity"); bv.MaxForce = Vector3.new(1e5,1e5,1e5); bv.Velocity = Vector3.zero; bv.Parent = root
+    bg = Instance.new("BodyGyro"); bg.MaxTorque = Vector3.new(1e5,1e5,1e5); bg.P = 1e4; bg.Parent = root
+    flyConn = RunService.RenderStepped:Connect(function()
+        if not (root and root.Parent) then return end
+        local dir = Vector3.zero
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir += camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir -= camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir -= camera.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir += camera.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir += Vector3.new(0,1,0) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then dir -= Vector3.new(0,1,0) end
+        if dir.Magnitude > 0 then dir = dir.Unit end
+        bv.Velocity = dir * state.flySpeed
+        bg.CFrame = camera.CFrame
+    end)
+end
+local function stopFly()
+    if flyConn then flyConn:Disconnect(); flyConn=nil end
+    if bv then bv:Destroy(); bv=nil end
+    if bg then bg:Destroy(); bg=nil end
+end
+
+-- Combat
+RunService.Heartbeat:Connect(function()
+    if not state.killAuraEnabled then return end
+    local char, root = player.Character, getRoot()
+    if not (char and root) then return end
+    for _, o in ipairs(Players:GetPlayers()) do
+        if o ~= player and o.Character then
+            local oHrp = o.Character:FindFirstChild("HumanoidRootPart")
+            if oHrp and (oHrp.Position - root.Position).Magnitude <= state.killAuraRange then
+                local tool = char:FindFirstChildOfClass("Tool")
+                if tool then pcall(function() tool:Activate() end) end
+            end
+        end
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    if not state.fastAttackEnabled then return end
+    local char = player.Character; if not char then return end
+    local tool = char:FindFirstChildOfClass("Tool")
+    if tool then pcall(function() tool:Activate() end) end
+end)
+
+RunService.Heartbeat:Connect(function()
+    if not state.autoParryEnabled then return end
+    local char, root = player.Character, getRoot()
+    if not (char and root) then return end
+    for _, o in ipairs(Players:GetPlayers()) do
+        if o ~= player and o.Character then
+            local oRoot = o.Character:FindFirstChild("HumanoidRootPart")
+            if oRoot and (oRoot.Position - root.Position).Magnitude < 12 then
+                local tool = char:FindFirstChildOfClass("Tool")
+                if tool then pcall(function() tool:Activate() end) end
+                local hum = getHum()
+                if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+            end
+        end
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    if not state.hitboxEnabled then return end
+    for _, o in ipairs(Players:GetPlayers()) do
+        if o ~= player and o.Character then
+            local hrp = o.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                hrp.Size = Vector3.new(state.hitboxSize, state.hitboxSize, state.hitboxSize)
+                hrp.Transparency = 0.5; hrp.CanCollide = false
+            end
+        end
+    end
+end)
+
+task.spawn(function()
+    while task.wait(state.autoClickDelay) do
+        if state.autoClickEnabled then pcall(function() mouse1click() end) end
+    end
+end)
+
+RunService.RenderStepped:Connect(function()
+    if not state.aimbotEnabled then return end
+    local center = Vector2.new(camera.ViewportSize.X/2, camera.ViewportSize.Y/2)
+    local closest, cd = nil, state.aimbotFOV
+    for _, o in ipairs(Players:GetPlayers()) do
+        if o ~= player and o.Character then
+            local head = o.Character:FindFirstChild("Head")
+            if head then
+                local sp, on = camera:WorldToViewportPoint(head.Position)
+                if on then
+                    local d = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+                    if d < cd then cd = d; closest = head end
+                end
+            end
+        end
+    end
+    if closest then camera.CFrame = CFrame.lookAt(camera.CFrame.Position, closest.Position) end
+end)
+
+-- Visuals
+local espObjects = {}
+local function clearESP()
+    for _, o in pairs(espObjects) do
+        if o.highlight then o.highlight:Destroy() end
+        if o.name then o.name:Destroy() end
+    end
+    espObjects = {}
+end
+
+local function refreshESP()
+    if not state.espEnabled then clearESP(); return end
+    for _, o in ipairs(Players:GetPlayers()) do
+        if o ~= player and o.Character then
+            local hrp = o.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                local data = espObjects[o] or {}
+                if not data.highlight then
+                    local h = Instance.new("Highlight")
+                    h.FillColor = Color3.fromRGB(220,50,60)
+                    h.OutlineColor = Color3.fromRGB(255,255,255)
+                    h.FillTransparency = 0.6
+                    h.Parent = o.Character
+                    data.highlight = h
+                end
+                if state.espNames and not data.name then
+                    local bb = Instance.new("BillboardGui")
+                    bb.Size = UDim2.new(0,100,0,20); bb.StudsOffset = Vector3.new(0,2.5,0)
+                    bb.AlwaysOnTop = true; bb.Adornee = hrp; bb.Parent = parentGui
+                    local tl = Instance.new("TextLabel")
+                    tl.Size = UDim2.fromScale(1,1); tl.BackgroundTransparency = 1
+                    tl.Text = o.Name; tl.TextColor3 = Color3.new(1,1,1)
+                    tl.TextStrokeTransparency = 0; tl.TextScaled = true
+                    tl.Font = Enum.Font.Code; tl.Parent = bb
+                    data.name = bb
+                end
+                espObjects[o] = data
+            end
+        end
+    end
+end
+
+local origAmb, origBright, origFog, origFOV
+local function applyFullbright()
+    if not origAmb then origAmb = Lighting.Ambient; origBright = Lighting.Brightness end
+    if state.fullbrightEnabled then
+        Lighting.Ambient = Color3.fromRGB(200,200,200); Lighting.Brightness = 3; Lighting.OutdoorAmbient = Color3.fromRGB(200,200,200)
+    else
+        Lighting.Ambient = origAmb; Lighting.Brightness = origBright
+    end
+end
+local function applyNoFog()
+    if not origFog then origFog = Lighting.FogEnd end
+    Lighting.FogEnd = state.noFogEnabled and 1e9 or origFog
+end
+local function applyFOV()
+    if not origFOV then origFOV = camera.FieldOfView end
+    camera.FieldOfView = state.fovEnabled and state.fovValue or origFOV
+end
+
+local xrayCache = {}
+local function applyXray()
+    if state.xrayEnabled then
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if obj:IsA("BasePart") and not xrayCache[obj] then
+                xrayCache[obj] = obj.LocalTransparencyModifier
+                obj.LocalTransparencyModifier = 0.5
+            end
+        end
+    else
+        for obj, orig in pairs(xrayCache) do
+            if obj.Parent then obj.LocalTransparencyModifier = orig end
+        end
+        xrayCache = {}
+    end
+end
+
+local function applyInvisible(on)
+    local char = player.Character; if not char then return end
+    for _, v in ipairs(char:GetDescendants()) do
+        if v:IsA("BasePart") or v:IsA("Decal") then
+            if on then
+                if not v:GetAttribute("_ot") then v:SetAttribute("_ot", v.Transparency) end
+                v.Transparency = 1
+            else
+                local ot = v:GetAttribute("_ot")
+                if ot then v.Transparency = ot; v:SetAttribute("_ot", nil) end
+            end
+        end
+    end
+end
+
+RunService.RenderStepped:Connect(function()
+    if state.camLockEnabled and state.camLockTarget then
+        local c = state.camLockTarget.Character
+        if c and c:FindFirstChild("Head") then
+            camera.CFrame = CFrame.lookAt(camera.CFrame.Position, c.Head.Position)
+        end
+    end
+end)
+
+-- Auto
+RunService.Heartbeat:Connect(function()
+    if not state.autoFarmEnabled or state.autoFarmKeyword == "" then return end
+    local root = getRoot(); if not root then return end
+    local kw = string.lower(state.autoFarmKeyword)
+    for _, v in ipairs(Workspace:GetDescendants()) do
+        if v:IsA("BasePart") and string.find(string.lower(v.Name), kw, 1, true) then
+            root.CFrame = CFrame.new(v.Position + Vector3.new(0,3,0))
+            return
+        end
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    if not state.autoInteractEnabled then return end
+    for _, v in ipairs(Workspace:GetDescendants()) do
+        if v:IsA("ProximityPrompt") and v.Enabled then
+            pcall(function() fireproximityprompt(v) end)
+        end
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    if not state.autoHealEnabled then return end
+    local hum = getHum(); if not hum then return end
+    if hum.Health < hum.MaxHealth * 0.5 then
+        local char = player.Character
+        for _, t in ipairs(char:GetChildren()) do
+            if t:IsA("Tool") and (string.find(string.lower(t.Name), "heal", 1, true) or string.find(string.lower(t.Name), "med", 1, true)) then
+                pcall(function() t:Activate() end)
+            end
+        end
+    end
+end)
+
+task.spawn(function()
+    while task.wait(state.chatSpamDelay) do
+        if state.chatSpamEnabled and state.chatSpamMsg ~= "" then
+            pcall(function()
+                local ch = game:GetService("TextChatService").TextChannels:FindFirstChild("RBXGeneral")
+                if ch then ch:SendAsync(state.chatSpamMsg) end
+            end)
+            pcall(function()
+                game:GetService("ReplicatedStorage").DefaultChatSystemChatEvents.SayMessageRequest:FireServer(state.chatSpamMsg, "All")
+            end)
+        end
+    end
+end)
+
+local function applyNametag()
+    local hum = getHum(); if not hum then return end
+    hum.DisplayName = state.nametagEnabled and state.typedValue ~= "" and state.typedValue or player.Name
+end
+
+-- Remote Spy
+local remoteLogs = {}
+local spyWindow, spyList, spyCountLabel
+local function initSpyUI()
+    if spyWindow then return end
+    spyWindow = Instance.new("Frame")
+    spyWindow.Size = UDim2.fromOffset(400, 300)
+    spyWindow.Position = UDim2.new(0.5, -200, 0.5, -150)
+    spyWindow.BackgroundColor3 = Color3.fromRGB(14,14,17)
+    spyWindow.BorderSizePixel = 0
+    spyWindow.Visible = false
+    spyWindow.ZIndex = 700
+    spyWindow.Parent = parentGui:FindFirstChild("BaseClickGui") or parentGui
+
+    local stroke = Instance.new("UIStroke"); stroke.Color = Color3.fromRGB(185,45,55); stroke.Parent = spyWindow
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1,-30,0,24); title.Position = UDim2.fromOffset(8,0)
+    title.BackgroundTransparency = 1; title.Text = "🕵 Remote Spy Logger"
+    title.TextColor3 = Color3.fromRGB(245,245,248); title.Font = Enum.Font.Code
+    title.TextSize = 12; title.TextXAlignment = Enum.TextXAlignment.Left
+    title.ZIndex = 701; title.Parent = spyWindow
+
+    spyCountLabel = Instance.new("TextLabel")
+    spyCountLabel.Size = UDim2.fromOffset(60,24); spyCountLabel.Position = UDim2.new(1,-70,0,0)
+    spyCountLabel.BackgroundTransparency = 1; spyCountLabel.Text = "[0]"
+    spyCountLabel.TextColor3 = Color3.fromRGB(200,200,210); spyCountLabel.Font = Enum.Font.Code
+    spyCountLabel.TextSize = 11; spyCountLabel.ZIndex = 701; spyCountLabel.Parent = spyWindow
+
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Size = UDim2.fromOffset(20,20); closeBtn.Position = UDim2.new(1,-26,0,2)
+    closeBtn.BackgroundColor3 = Color3.fromRGB(60,20,25); closeBtn.Text = "X"
+    closeBtn.TextColor3 = Color3.fromRGB(255,255,255); closeBtn.Font = Enum.Font.Code
+    closeBtn.TextSize = 11; closeBtn.BorderSizePixel = 0
+    closeBtn.ZIndex = 702; closeBtn.Parent = spyWindow
+    closeBtn.MouseButton1Click:Connect(function() spyWindow.Visible = false end)
+
+    spyList = Instance.new("ScrollingFrame")
+    spyList.Size = UDim2.new(1,-16,1,-32); spyList.Position = UDim2.fromOffset(8,26)
+    spyList.BackgroundColor3 = Color3.fromRGB(18,18,22); spyList.BorderSizePixel = 0
+    spyList.ScrollBarThickness = 4; spyList.ScrollBarImageColor3 = Color3.fromRGB(185,45,55)
+    spyList.CanvasSize = UDim2.fromOffset(0,0)
+    spyList.ZIndex = 701; spyList.Parent = spyWindow
+
+    local dragStart, dragPos, dragging
+    title.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true; dragStart = i.Position; dragPos = spyWindow.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(i)
+        if dragging and i.UserInputType == Enum.UserInputType.MouseMovement then
+            local d = i.Position - dragStart
+            spyWindow.Position = UDim2.fromOffset(dragPos.X.Offset + d.X, dragPos.Y.Offset + d.Y)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+    end)
+end
+
+local function addSpyLog(name, method, args)
+    table.insert(remoteLogs, {name=name, method=method, args=args, time=os.time()})
+    if #remoteLogs > 200 then table.remove(remoteLogs, 1) end
+    if spyList then
+        local item = Instance.new("TextLabel")
+        item.Size = UDim2.new(1,-4,0,16)
+        item.Position = UDim2.fromOffset(2, (#remoteLogs-1)*16)
+        item.BackgroundTransparency = 1
+        item.Text = ("[%s] %s:%s"):format(os.date("%H:%M:%S", os.time()), name, method)
+        item.TextColor3 = Color3.fromRGB(200,210,220)
+        item.Font = Enum.Font.Code
+        item.TextSize = 10; item.TextXAlignment = Enum.TextXAlignment.Left
+        item.ZIndex = 702; item.Parent = spyList
+        spyList.CanvasSize = UDim2.fromOffset(0, #remoteLogs * 16 + 8)
+        spyCountLabel.Text = "[" .. #remoteLogs .. "]"
+    end
+end
+
+pcall(function()
+    if hookmetamethod and getnamecallmethod and checkcaller then
+        local oldNc
+        oldNc = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+            if state.remoteSpyEnabled and not checkcaller() then
+                local method = getnamecallmethod()
+                if method == "FireServer" or method == "InvokeServer" then
+                    addSpyLog(self:GetFullName(), method, {...})
+                end
+            end
+            return oldNc(self, ...)
+        end))
+    end
+end)
+
+player.Idled:Connect(function()
+    if state.antiAfkEnabled then
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new())
+    end
+end)
+
+UserInputService.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.KeyCode == Enum.KeyCode.T and state.clickTPEnabled then
+        local m = player:GetMouse()
+        local t = m.Hit
+        if t and getRoot() then
+            getRoot().CFrame = CFrame.new(t.Position + Vector3.new(0,3,0))
+        end
+    end
+end)
+
+local function applyCharSize()
+    local hum = getHum(); if not hum then return end
+    for _, v in ipairs(hum:GetChildren()) do
+        if v:IsA("NumberValue") and (v.Name=="BodyDepthScale" or v.Name=="BodyWidthScale" or v.Name=="BodyHeightScale" or v.Name=="HeadScale") then
+            v.Value = state.charSizeEnabled and state.charSizeValue or 1
+        end
+    end
+end
+
+player.CharacterAdded:Connect(function()
+    task.wait(0.25)
+    applyCharacterStats(); applyCharSize(); applyNametag()
+    if state.flyEnabled then startFly() end
+    if state.invisibleEnabled then applyInvisible(true) end
+end)
+
+Players.PlayerAdded:Connect(function(p)
+    p.CharacterAdded:Connect(function()
+        task.wait(0.25)
+        if state.espEnabled then refreshESP() end
+    end)
+end)
+Players.PlayerRemoving:Connect(function(p)
+    if espObjects[p] then
+        for _, obj in pairs(espObjects[p]) do if obj and obj.Destroy then obj:Destroy() end end
+        espObjects[p] = nil
+    end
+end)
+
+-- ================== UI FRAMEWORK ==================
+local sg = Instance.new("ScreenGui")
+sg.Name = "BaseClickGui"; sg.ResetOnSpawn = false; sg.IgnoreGuiInset = true
+sg.DisplayOrder = 10000; sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+sg.Parent = parentGui
+
+local guiHolder = Instance.new("Frame")
+guiHolder.Size = UDim2.fromScale(1,1); guiHolder.BackgroundTransparency = 1
+guiHolder.ZIndex = 400; guiHolder.Parent = sg
+
+local function enableDrag(handle, target)
+    local dragging, startInput, startPos
+    handle.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = true; startInput = i.Position; startPos = target.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(i)
+        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            local d = i.Position - startInput
+            local vp = camera and camera.ViewportSize or Vector2.new(1280,720)
+            target.Position = UDim2.fromOffset(
+                math.clamp(startPos.X.Offset + d.X, 0, math.max(0, vp.X - target.AbsoluteSize.X)),
+                math.clamp(startPos.Y.Offset + d.Y, 0, math.max(0, vp.Y - target.AbsoluteSize.Y))
+            )
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then dragging = false end
+    end)
+end
+
+local modeBtn = Instance.new("ImageButton")
+modeBtn.Size = UDim2.fromOffset(38,38); modeBtn.Position = UDim2.fromOffset(14,14)
+modeBtn.BackgroundColor3 = Color3.fromRGB(16,16,19); modeBtn.BorderSizePixel = 0
+modeBtn.Image = ICON_CLOSE; modeBtn.ImageColor3 = Color3.fromRGB(235,70,80)
+modeBtn.ZIndex = 650; modeBtn.Parent = sg
+local ms = Instance.new("UIStroke"); ms.Color = Color3.fromRGB(185,45,55); ms.Thickness = 1.3; ms.Parent = modeBtn
+enableDrag(modeBtn, modeBtn)
+
+local isGuiOpen = true
+local function toggleGui()
+    isGuiOpen = not isGuiOpen
+    guiHolder.Visible = isGuiOpen
+    modeBtn.Image = isGuiOpen and ICON_CLOSE or ICON_OPEN
+    modeBtn.ImageColor3 = isGuiOpen and Color3.fromRGB(235,70,80) or Color3.fromRGB(110,235,155)
+end
+modeBtn.MouseButton1Click:Connect(toggleGui)
+
+local searchBox = Instance.new("TextBox")
+searchBox.Size = UDim2.fromOffset(152,22); searchBox.Position = UDim2.fromOffset(60,16)
+searchBox.BackgroundColor3 = Color3.fromRGB(16,16,19); searchBox.BorderSizePixel = 0
+searchBox.PlaceholderText = "Search..."; searchBox.PlaceholderColor3 = Color3.fromRGB(130,135,145)
+searchBox.TextColor3 = Color3.fromRGB(240,244,250); searchBox.Font = Enum.Font.Code
+searchBox.TextSize = 11; searchBox.ClearTextOnFocus = false; searchBox.ZIndex = 520; searchBox.Parent = guiHolder
+local ss = Instance.new("UIStroke"); ss.Color = Color3.fromRGB(90,95,110); ss.Thickness = 1; ss.Parent = searchBox
+enableDrag(searchBox, searchBox)
+
+local allColumns = {}
+local function createColumn(title, headerColor)
+    local colWidth, rowHeight, headerHeight = 152, 20, 22
+    local col = Instance.new("Frame")
+    col.Size = UDim2.fromOffset(colWidth, headerHeight)
+    col.BackgroundColor3 = Color3.fromRGB(16,16,18); col.BorderSizePixel = 0
+    col.ZIndex = 410; col.Parent = guiHolder
+    local cbd = Instance.new("UIStroke"); cbd.Color = Color3.fromRGB(55,55,62); cbd.Parent = col
+
+    local head = Instance.new("TextButton")
+    head.Size = UDim2.new(1,0,0,headerHeight); head.BackgroundColor3 = headerColor
+    head.BorderSizePixel = 0; head.Text = ""; head.AutoButtonColor = false
+    head.ZIndex = 415; head.Parent = col
+
+    local titleLbl = Instance.new("TextLabel")
+    titleLbl.Size = UDim2.new(0.74,-6,1,0); titleLbl.Position = UDim2.fromOffset(6,0)
+    titleLbl.BackgroundTransparency = 1; titleLbl.Text = title
+    titleLbl.TextColor3 = Color3.fromRGB(245,245,248); titleLbl.Font = Enum.Font.Code
+    titleLbl.TextSize = 12; titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.ZIndex = 416; titleLbl.Parent = head
+
+    local countLbl = Instance.new("TextLabel")
+    countLbl.Size = UDim2.new(0.26,-6,1,0); countLbl.Position = UDim2.new(0.74,0,0,0)
+    countLbl.BackgroundTransparency = 1; countLbl.Text = "[0]"
+    countLbl.TextColor3 = Color3.fromRGB(245,245,248); countLbl.Font = Enum.Font.Code
+    countLbl.TextSize = 11; countLbl.TextXAlignment = Enum.TextXAlignment.Right
+    countLbl.ZIndex = 416; countLbl.Parent = head
+
+    local scrollBody = Instance.new("ScrollingFrame")
+    scrollBody.Size = UDim2.new(1,0,0,0); scrollBody.Position = UDim2.fromOffset(0,headerHeight)
+    scrollBody.BackgroundTransparency = 1; scrollBody.BorderSizePixel = 0
+    scrollBody.ScrollBarThickness = 3; scrollBody.ScrollBarImageColor3 = headerColor
+    scrollBody.ScrollingEnabled = false; scrollBody.ZIndex = 412; scrollBody.Parent = col
+
+    enableDrag(head, col)
+
+    local entries, expanded, moduleCount = {}, true, 0
+
+    local function layoutItems()
+        local contentHeight = 0
+        for _, e in ipairs(entries) do
+            local vis = expanded and e.matchedSearch
+            e.mainBtn.Visible = vis
+            if vis then
+                e.mainBtn.Position = UDim2.fromOffset(0, contentHeight)
+                contentHeight += e.mainHeight
+                for _, s in ipairs(e.subItems) do
+                    s.frame.Visible = e.subOpen
+                    if e.subOpen then
+                        s.frame.Position = UDim2.fromOffset(0, contentHeight)
+                        contentHeight += s.height
+                    end
+                end
+            else
+                for _, s in ipairs(e.subItems) do s.frame.Visible = false end
+            end
+        end
+        if not expanded then
+            scrollBody.Visible = false
+            scrollBody.Size = UDim2.new(1,0,0,0)
+            scrollBody.CanvasSize = UDim2.fromOffset(0,0)
+            col.Size = UDim2.fromOffset(colWidth, headerHeight)
+            return
+        end
+        scrollBody.Visible = contentHeight > 0
+        local needsScroll = contentHeight > MAX_COLUMN_BODY_HEIGHT
+        scrollBody.ScrollingEnabled = needsScroll
+        scrollBody.ScrollBarThickness = needsScroll and 3 or 0
+        scrollBody.CanvasSize = UDim2.fromOffset(0, contentHeight)
+        local wOff = needsScroll and -3 or 0
+        for _, e in ipairs(entries) do
+            e.mainBtn.Size = UDim2.new(1, wOff, 0, e.mainHeight)
+            for _, s in ipairs(e.subItems) do s.frame.Size = UDim2.new(1, wOff, 0, s.height) end
+        end
+        local visH = math.min(contentHeight, MAX_COLUMN_BODY_HEIGHT)
+        scrollBody.Size = UDim2.new(1,0,0,visH)
+        col.Size = UDim2.fromOffset(colWidth, headerHeight + visH)
+    end
+
+    local function applyFilter(q)
+        for _, e in ipairs(entries) do
+            e.matchedSearch = (q == "") or string.find(e.keyword, q, 1, true) ~= nil
+        end
+        layoutItems()
+    end
+
+    head.MouseButton1Click:Connect(function() expanded = not expanded; layoutItems() end)
+
+    local function subApi(entry)
+        return {
+            addSubCycle = function(label, vals, idx, cb)
+                local h = 19
+                local sb = Instance.new("TextButton")
+                sb.Size = UDim2.new(1,0,0,h); sb.BackgroundColor3 = Color3.fromRGB(14,14,17)
+                sb.BorderSizePixel = 0; sb.Font = Enum.Font.Code; sb.TextSize = 11
+                sb.TextColor3 = Color3.fromRGB(210,216,226); sb.TextXAlignment = Enum.TextXAlignment.Left
+                sb.Text = "  • " .. label .. ": " .. tostring(vals[idx]) .. " >"
+                sb.Visible = false; sb.ZIndex = 415; sb.Parent = scrollBody
+                sb.MouseButton1Click:Connect(function()
+                    idx = idx + 1; if idx > #vals then idx = 1 end
+                    sb.Text = "  • " .. label .. ": " .. tostring(vals[idx]) .. " >"
+                    cb(vals[idx])
+                end)
+                table.insert(entry.subItems, {frame=sb, height=h}); entry.subOpen = true; layoutItems()
+            end,
+            addSubAction = function(label, accent, cb)
+                local h = 19
+                local b = Instance.new("TextButton")
+                b.Size = UDim2.new(1,0,0,h); b.BackgroundColor3 = Color3.fromRGB(14,14,17)
+                b.BorderSizePixel = 0; b.Font = Enum.Font.Code; b.TextSize = 11
+                b.TextColor3 = accent or Color3.fromRGB(235,195,70); b.TextXAlignment = Enum.TextXAlignment.Left
+                b.Text = "  > " .. label; b.Visible = false; b.ZIndex = 415; b.Parent = scrollBody
+                b.MouseButton1Click:Connect(function() cb() end)
+                table.insert(entry.subItems, {frame=b, height=h}); entry.subOpen = true; layoutItems()
+            end,
+            addSubNote = function(text)
+                local h = 22
+                local nl = Instance.new("TextLabel")
+                nl.Size = UDim2.new(1,0,0,h); nl.BackgroundColor3 = Color3.fromRGB(13,13,16)
+                nl.BorderSizePixel = 0; nl.Font = Enum.Font.Code; nl.TextSize = 10
+                nl.TextColor3 = Color3.fromRGB(165,175,190); nl.TextXAlignment = Enum.TextXAlignment.Left
+                nl.TextWrapped = true; nl.Text = "  • " .. text; nl.Visible = false
+                nl.ZIndex = 415; nl.Parent = scrollBody
+                table.insert(entry.subItems, {frame=nl, height=h}); entry.subOpen = true; layoutItems()
+            end,
+        }
+    end
+
+    local function addToggle(name, init, cb)
+        moduleCount += 1; countLbl.Text = "[" .. moduleCount .. "]"
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(1,0,0,rowHeight); b.BorderSizePixel = 0
+        b.Font = Enum.Font.Code; b.TextSize = 12; b.TextXAlignment = Enum.TextXAlignment.Left
+        b.ZIndex = 414; b.Parent = scrollBody
+        local active = init
+        local function paint()
+            b.Text = " " .. name
+            b.TextColor3 = active and headerColor or Color3.fromRGB(185,188,194)
+            b.BackgroundColor3 = active and Color3.fromRGB(36,20,23) or Color3.fromRGB(20,20,23)
+        end
+        paint()
+        local entry = {keyword=string.lower(name), mainBtn=b, mainHeight=rowHeight, subItems={}, subOpen=false, matchedSearch=true}
+        b.MouseButton1Click:Connect(function()
+            active = not active; paint(); cb(active)
+            notify((active and "✔ " or "✘ ") .. name, active and Color3.fromRGB(110,235,155) or Color3.fromRGB(200,80,80))
+        end)
+        table.insert(entries, entry); layoutItems(); return subApi(entry)
+    end
+
+    local function addAction(name, accent, cb)
+        moduleCount += 1; countLbl.Text = "[" .. moduleCount .. "]"
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(1,0,0,rowHeight); b.BackgroundColor3 = Color3.fromRGB(24,24,28)
+        b.BorderSizePixel = 0; b.Font = Enum.Font.Code; b.TextSize = 11
+        b.TextColor3 = accent or Color3.fromRGB(235,195,70); b.TextXAlignment = Enum.TextXAlignment.Left
+        b.Text = " " .. name; b.ZIndex = 414; b.Parent = scrollBody
+        local entry = {keyword=string.lower(name), mainBtn=b, mainHeight=rowHeight, subItems={}, subOpen=false, matchedSearch=true}
+        b.MouseButton1Click:Connect(function() cb(b) end)
+        table.insert(entries, entry); layoutItems(); return subApi(entry)
+    end
+
+    local function addTextInput(placeholder, cb)
+        moduleCount += 1; countLbl.Text = "[" .. moduleCount .. "]"
+        local h = 22
+        local tb = Instance.new("TextBox")
+        tb.Size = UDim2.new(1,0,0,h); tb.BackgroundColor3 = Color3.fromRGB(22,22,27)
+        tb.BorderSizePixel = 0; tb.PlaceholderText = placeholder
+        tb.PlaceholderColor3 = Color3.fromRGB(135,140,150); tb.Text = ""
+        tb.TextColor3 = Color3.fromRGB(240,244,250); tb.Font = Enum.Font.Code
+        tb.TextSize = 11; tb.TextXAlignment = Enum.TextXAlignment.Left
+        tb.ClearTextOnFocus = false; tb.ZIndex = 414; tb.Parent = scrollBody
+        local entry = {keyword=string.lower(placeholder.." input"), mainBtn=tb, mainHeight=h, subItems={}, subOpen=false, matchedSearch=true}
+        tb:GetPropertyChangedSignal("Text"):Connect(function() if cb then cb(tb.Text, tb) end end)
+        table.insert(entries, entry); layoutItems(); return subApi(entry)
+    end
+
+    local obj = {frame=col, addToggle=addToggle, addAction=addAction, addTextInput=addTextInput, applyFilter=applyFilter}
+    table.insert(allColumns, obj)
+    return obj
+end
+
+searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+    local q = string.lower(searchBox.Text)
+    for _, c in ipairs(allColumns) do c.applyFilter(q) end
+end)
+
+-- ================== COLUMNS ==================
+local RED = Color3.fromRGB(185,45,55)
+
+-- Movement
+local movCol = createColumn("Movement", RED)
+local sM = movCol.addToggle("Speed", false, function(on) state.speedEnabled = on; applyCharacterStats() end)
+sM.addSubCycle("Value", {24,36,55,80,120}, 2, function(v) state.speedValue = v; if state.speedEnabled then applyCharacterStats() end end)
+local jM = movCol.addToggle("HighJump", false, function(on) state.jumpEnabled = on; applyCharacterStats() end)
+jM.addSubCycle("Value", {70,95,130,175}, 2, function(v) state.jumpValue = v; if state.jumpEnabled then applyCharacterStats() end end)
+movCol.addToggle("Noclip", false, function(on) state.noclipEnabled = on end)
+movCol.addToggle("Infinite Jump", false, function(on) state.infJumpEnabled = on end)
+movCol.addToggle("Bunny Hop", false, function(on) state.bhopEnabled = on end)
+movCol.addToggle("Water Walk", false, function(on) state.waterWalkEnabled = on end)
+movCol.addToggle("Wall Walk", false, function(on) state.wallWalkEnabled = on end)
+local fM = movCol.addToggle("Fly", false, function(on) state.flyEnabled = on; if on then startFly() else stopFly() end end)
+fM.addSubCycle("Speed", {30,60,100,200}, 2, function(v) state.flySpeed = v end)
+movCol.addToggle("Freeze", false, function(on)
+    state.freezeEnabled = on
+    local root = getRoot(); if root and not on then root.Anchored = false end
+end)
+
+-- Combat
+local cmbCol = createColumn("Combat", RED)
+local aM = cmbCol.addToggle("Aimbot", false, function(on) state.aimbotEnabled = on end)
+aM.addSubCycle("FOV", {80,150,200,300}, 3, function(v) state.aimbotFOV = v end)
+local kM = cmbCol.addToggle("Kill Aura", false, function(on) state.killAuraEnabled = on end)
+kM.addSubCycle("Range", {10,20,30,50}, 2, function(v) state.killAuraRange = v end)
+local hM = cmbCol.addToggle("Hitbox", false, function(on) state.hitboxEnabled = on end)
+hM.addSubCycle("Size", {4,8,12,20}, 2, function(v) state.hitboxSize = v end)
+cmbCol.addToggle("Fast Attack", false, function(on) state.fastAttackEnabled = on end)
+cmbCol.addToggle("Auto Parry", false, function(on) state.autoParryEnabled = on end)
+cmbCol.addToggle("Auto Clicker", false, function(on) state.autoClickEnabled = on end)
+
+-- Protection
+local protCol = createColumn("Protection", Color3.fromRGB(110,60,180))
+protCol.addToggle("Anti-Fling", false, function(on) state.antiFlingEnabled = on end)
+protCol.addToggle("Anti-Void", false, function(on) state.antiVoidEnabled = on end)
+protCol.addToggle("Anti-Kick", false, function(on) state.antiKickEnabled = on end)
+protCol.addToggle("Anti-Teleport", false, function(on) state.antiTpEnabled = on end)
+protCol.addToggle("Anti-AFK", true, function(on) state.antiAfkEnabled = on end)
+protCol.addToggle("Local Godmode", false, function(on) state.godmodeEnabled = on end)
+
+-- Visuals
+local visCol = createColumn("Visuals", RED)
+local eM = visCol.addToggle("Player ESP", false, function(on) state.espEnabled = on; refreshESP() end)
+eM.addSubCycle("Names", {true,false}, 1, function(v) state.espNames = v; clearESP(); refreshESP() end)
+visCol.addToggle("Fullbright", false, function(on) state.fullbrightEnabled = on; applyFullbright() end)
+visCol.addToggle("No Fog", false, function(on) state.noFogEnabled = on; applyNoFog() end)
+visCol.addToggle("X-Ray", false, function(on) state.xrayEnabled = on; applyXray() end)
+local fovM = visCol.addToggle("FOV Changer", false, function(on) state.fovEnabled = on; applyFOV() end)
+fovM.addSubCycle("Value", {50,70,90,110,130}, 2, function(v) state.fovValue = v; if state.fovEnabled then applyFOV() end end)
+
+-- Auto
+local autoCol = createColumn("Auto", Color3.fromRGB(70,160,110))
+local afM = autoCol.addToggle("Auto Farm", false, function(on) state.autoFarmEnabled = on end)
+afM.addSubCycle("Keyword", {"coin","cash","money","gem","crystal","orb","drop","reward","egg","chest"}, 1, function(v) state.autoFarmKeyword = v end)
+autoCol.addToggle("Auto Interact", false, function(on) state.autoInteractEnabled = on end)
+autoCol.addToggle("Auto Heal", false, function(on) state.autoHealEnabled = on end)
+autoCol.addToggle("Fire Touch", false, function(on) state.fireTouchEnabled = on end)
+
+-- Trolling
+local trollCol = createColumn("Trolling", Color3.fromRGB(200,120,50))
+local csp = trollCol.addToggle("Chat Spam", false, function(on) state.chatSpamEnabled = on end)
+csp.addSubCycle("Message", {"GG","ez","XD","join my team","1v1 me"}, 1, function(v) state.chatSpamMsg = v end)
+trollCol.addToggle("Nametag", false, function(on) state.nametagEnabled = on; applyNametag() end)
+trollCol.addToggle("Invisible", false, function(on) state.invisibleEnabled = on; applyInvisible(on) end)
+trollCol.addToggle("Bring All", false, function(on) state.bringAllEnabled = on end)
+trollCol.addToggle("Spam Explosions", false, function(on) state.spamExplosionEnabled = on end)
+
+-- Misc
+local miscCol = createColumn("Misc", RED)
+miscCol.addTextInput("اكتب هنا...", function(txt)
+    state.typedValue = txt
+    if state.nametagEnabled then applyNametag() end
+end)
+miscCol.addToggle("Camera Lock", false, function(on)
+    state.camLockEnabled = on
+    if on then
+        local nearest, nd = nil, math.huge
+        local root = getRoot()
+        if root then
+            for _, o in ipairs(Players:GetPlayers()) do
+                if o ~= player and o.Character and o.Character:FindFirstChild("Head") then
+                    local d = (o.Character.Head.Position - root.Position).Magnitude
+                    if d < nd then nd = d; nearest = o end
+                end
+            end
+        end
+        state.camLockTarget = nearest
+    else state.camLockTarget = nil end
+end)
+miscCol.addToggle("Click TP (T)", false, function(on) state.clickTPEnabled = on end)
+local sM2 = miscCol.addToggle("Character Size", false, function(on) state.charSizeEnabled = on; applyCharSize() end)
+sM2.addSubCycle("Scale", {0.5,1,1.5,2,3}, 2, function(v) state.charSizeValue = v; if state.charSizeEnabled then applyCharSize() end end)
+
+miscCol.addAction("💾 Save Position", Color3.fromRGB(110,200,255), function()
+    local root = getRoot()
+    if root then state.savedPosition = root.CFrame; notify("💾 تم حفظ الموقع", Color3.fromRGB(110,235,155)) end
+end)
+miscCol.addAction("📂 Load Position", Color3.fromRGB(110,200,255), function()
+    local root = getRoot()
+    if root and state.savedPosition then root.CFrame = state.savedPosition; notify("📂 تم تحميل الموقع", Color3.fromRGB(110,235,155)) end
+end)
+
+miscCol.addToggle("Remote Spy", false, function(on)
+    state.remoteSpyEnabled = on
+    if on then
+        initSpyUI(); spyWindow.Visible = true
+        notify("🕵 Remote Spy مفعّل", Color3.fromRGB(180,130,255))
+    elseif spyWindow then spyWindow.Visible = false end
+end)
+
+-- Reset Layout Button
+miscCol.addAction("🔄 Reset UI Layout", Color3.fromRGB(200,200,100), function()
+    for i, colObj in ipairs(allColumns) do
+        local colIdx = (i - 1) % 2
+        local rowIdx = math.floor((i - 1) / 2)
+        colObj.frame.Position = UDim2.fromOffset(60 + colIdx * 160, 64 + rowIdx * 200)
+    end
+    notify("🔄 تم إعادة ترتيب القوائم", Color3.fromRGB(110,235,155))
+end)
+
+miscCol.addAction("♻ Reset All", Color3.fromRGB(255,110,110), function()
+    for k, v in pairs(state) do if type(v) == "boolean" then state[k] = false end end
+    stopFly(); clearESP(); applyCharacterStats(); applyFullbright()
+    applyNoFog(); applyFOV(); applyXray(); applyCharSize(); applyInvisible(false)
+    local root = getRoot(); if root then root.Anchored = false end
+    notify("♻ تم إعادة ضبط كل شيء")
+end)
+
+miscCol.addAction("🔄 Rejoin", Color3.fromRGB(110,200,255), function() TeleportService:Teleport(game.PlaceId, player) end)
+miscCol.addAction("🌐 Server Hop", Color3.fromRGB(110,200,255), function()
+    local url = ("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Desc&limit=100"):format(game.PlaceId)
+    local ok, res = pcall(function() return HttpService:JSONDecode(game:HttpGet(url)) end)
+    if ok and res and res.data then
+        local servers = {}
+        for _, s in ipairs(res.data) do
+            if s.playing < s.maxPlayers and s.id ~= game.JobId then table.insert(servers, s.id) end
+        end
+        if #servers > 0 then
+            TeleportService:TeleportToPlaceInstance(game.PlaceId, servers[math.random(1,#servers)], player)
+        end
+    end
+end)
+
+-- Teleport
+local tpCol = createColumn("Teleport", RED)
+tpCol.addAction("TP to Random Player", Color3.fromRGB(180,130,255), function()
+    local others = {}
+    for _, o in ipairs(Players:GetPlayers()) do
+        if o ~= player and o.Character and o.Character:FindFirstChild("HumanoidRootPart") then table.insert(others, o) end
+    end
+    if #others > 0 and getRoot() then
+        local t = others[math.random(1,#others)]
+        getRoot().CFrame = t.Character.HumanoidRootPart.CFrame + Vector3.new(3,0,0)
+    end
+end)
+
+for _, other in ipairs(Players:GetPlayers()) do
+    if other ~= player then
+        tpCol.addAction("TP to " .. other.Name, Color3.fromRGB(180,130,255), function()
+            if other.Character and other.Character:FindFirstChild("HumanoidRootPart") and getRoot() then
+                getRoot().CFrame = other.Character.HumanoidRootPart.CFrame + Vector3.new(3,0,0)
+            end
+        end)
+    end
+end
+
+-- ================== ARRANGE COLUMNS (GRID LAYOUT FOR MOBILE) ==================
+-- نرتبهم 2 في كل صف عشان تناسب الجوال وما تطلع برا الشاشة
+for i, c in ipairs(allColumns) do
+    local colIdx = (i - 1) % 2
+    local rowIdx = math.floor((i - 1) / 2)
+    c.frame.Position = UDim2.fromOffset(60 + colIdx * 160, 64 + rowIdx * 200)
+end
+
+applyCharacterStats()
+notify("✅ Script v6 Loaded — Mobile Fixed!", Color3.fromRGB(110,235,155))

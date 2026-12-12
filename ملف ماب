@@ -1,0 +1,499 @@
+اول شي 
+workspace["berezaa's Tycoon Kit"]["Pastel Blue"].BlueSecond.PurchasedObjects.Mine.Button.ClickDetector
+
+ثاني شي
+
+workspace["berezaa's Tycoon Kit"]["Pastel Blue"].Essentials.Giver2.TouchInterest
+
+ملاحظة أول ثاني في أربع الوان هي ازرق و احمر و اخضر اصفر
+
+الي بعده نفس في صوره و ح تعرف
+workspace["berezaa's Tycoon Kit"]["Pastel Blue"].BlueSecond.Buttons["Buy Duplicator - $100"].Head.TouchInterest
+و تعرف سالفه الوان طبعا
+
+الي بعده 
+
+-- Script Path: game:GetService("Players").hdhjjlawe.PlayerGui.Cash.LocalScript
+-- Took 0.15s to decompile.
+-- Executor: Delta (1.1.748.1527)
+
+-- Decompiled using ByteFall
+-- discord.gg/pHTnqmmWzk
+local LocalPlayer = game.Players.LocalPlayer
+local frame = script.Parent:WaitForChild("Frame")
+local textLabel = frame:WaitForChild("TextLabel")
+
+local function addCommas(p1)
+    local v2 = tostring(p1):reverse():gsub("(%d%d%d)", "%1,"):reverse()
+
+    if v2:sub(1, 1) == "," then
+        v2 = v2:sub(2)
+    end
+
+    return v2
+end
+
+LocalPlayer:GetAttributeChangedSignal("Cash"):Connect(function()
+    textLabel.Text = "$" .. addCommas(LocalPlayer:GetAttribute("Cash"))
+end)
+frame:WaitForChild("TextButton").MouseButton1Click:Connect(function()
+    script.Parent.MainFrame.Visible = not script.Parent.MainFrame.Visible
+end)
+script.Parent:WaitForChild("MainFrame"):WaitForChild("Close").MouseButton1Click:Connect(function()
+    script.Parent.MainFrame.Visible = false
+end)
+
+
+الي بعده 
+
+-- Script Path: game:GetService("Players").hdhjjlawe.PlayerGui.TycoonSelection.TycoonSelectionClient
+-- Took 0.18s to decompile.
+-- Executor: Delta (1.1.748.1527)
+
+-- Decompiled using ByteFall
+-- discord.gg/pHTnqmmWzk
+local replicatedStorage = game:GetService("ReplicatedStorage")
+local tweenService = game:GetService("TweenService")
+local userInputService = game:GetService("UserInputService")
+local players = game:GetService("Players")
+local starterGui = game:GetService("StarterGui")
+local LocalPlayer = players.LocalPlayer
+local CurrentCamera = workspace.CurrentCamera
+local scriptParent = script.Parent
+local container = scriptParent:WaitForChild("Container")
+local tycoonLabel = container:WaitForChild("TycoonLabel")
+local statusLabel = container:WaitForChild("StatusLabel")
+local leftButton = container:WaitForChild("LeftButton")
+local rightButton = container:WaitForChild("RightButton")
+local claimButton = scriptParent:WaitForChild("ClaimButton")
+local uiStroke = claimButton:FindFirstChildOfClass("UIStroke")
+
+if uiStroke then
+    uiStroke.Color = Color3.new(0, 0, 0)
+    uiStroke.Transparency = 0
+    uiStroke.Thickness = 2
+end
+
+local counterLabel = scriptParent:WaitForChild("CounterLabel")
+local tycoonSelection = replicatedStorage:WaitForChild("Events"):WaitForChild("TycoonSelection")
+local start = tycoonSelection:WaitForChild("Start")
+local claim = tycoonSelection:WaitForChild("Claim")
+local claimed = tycoonSelection:WaitForChild("Claimed")
+local t1 = {}
+local n1 = 1
+local u23 = false
+local u24 = false
+local t2 = {}
+
+local function getCameraCFrame(p1, p2)
+    return CFrame.new(p1 - p2 * 18 + Vector3.new(0, 8, 0), p1)
+end
+
+local t3 = {
+    Blue = Color3.fromRGB(85, 170, 255),
+    Red = Color3.fromRGB(255, 85, 85),
+    Green = Color3.fromRGB(85, 255, 127),
+    Yellow = Color3.fromRGB(255, 215, 60)
+}
+
+local function updateUI()
+    if #t1 == 0 then
+        tycoonLabel.Text = "NO TYCOONS AVAILABLE"
+        tycoonLabel.TextColor3 = Color3.new(1, 1, 1)
+        statusLabel.Text = "All tycoons are full!"
+        statusLabel.TextColor3 = Color3.fromRGB(255, 100, 100)
+        claimButton.Visible = false
+        counterLabel.Text = ""
+    else
+        local v1 = t1[n1]
+        local v2 = t3[v1.teamName] or Color3.new(1, 1, 1)
+
+        tycoonLabel.Text = string.upper(v1.teamName) .. " TYCOON"
+        tycoonLabel.TextColor3 = v2
+
+        if v1.available then
+            statusLabel.Text = "Available"
+            statusLabel.TextColor3 = Color3.fromRGB(85, 255, 85)
+            claimButton.Visible = true
+            claimButton.BackgroundColor3 = Color3.fromRGB(45, 200, 75)
+            claimButton.Text = "CLAIM"
+            claimButton.Active = true
+        else
+            statusLabel.Text = "Owned by " .. (v1.ownerName or "???")
+            statusLabel.TextColor3 = Color3.fromRGB(255, 100, 100)
+            claimButton.Visible = false
+        end
+
+        v2 = 0
+
+        for _, v in ipairs(t1) do
+            if v.available then
+                v2 += 1
+            end
+        end
+
+        counterLabel.Text = n1 .. " / " .. #t1 .. "  ·  " .. v2 .. " available"
+    end
+end
+
+local function tweenCamera(p1, p2)
+    if not u24 then
+        u24 = true
+
+        local tweenInfo = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+        local cFrame = CFrame.new(p1 - p2 * 18 + Vector3.new(0, 8, 0), p1)
+        local v5 = tweenService:Create(CurrentCamera, tweenInfo, { CFrame = cFrame })
+        v5:Play()
+        v5.Completed:Once(function()
+            u24 = false
+        end)
+    end
+end
+
+local function navigate(p1)
+    if #t1 ~= 0 and not u24 then
+        local v2 = n1
+
+        repeat
+            n1 += p1
+
+            if n1 > #t1 then
+                n1 = 1
+            end
+
+            if n1 < 1 then
+                n1 = #t1
+            end
+        until t1[n1].available or n1 == v2
+
+        updateUI()
+        tweenCamera(t1[n1].gatePosition, t1[n1].gateRightVector)
+    end
+end
+
+local function hideCharacter(p1)
+    t2 = {}
+
+    for _, descendant in pairs(p1:GetDescendants()) do
+        if descendant:IsA("BasePart") or descendant:IsA("Decal") or descendant:IsA("Texture") then
+            t2[descendant] = descendant.Transparency
+            descendant.Transparency = 1
+        end
+    end
+
+    local humanoidRootPart = p1:FindFirstChild("HumanoidRootPart")
+
+    if humanoidRootPart then
+        humanoidRootPart.Anchored = true
+    end
+
+    local forceField = p1:FindFirstChild("ForceField")
+
+    if forceField then
+        forceField.Visible = false
+    end
+end
+
+local function showCharacter(p1)
+    for k, v in pairs(t2) do
+        if k and k.Parent then
+            k.Transparency = v
+        end
+    end
+
+    t2 = {}
+    local humanoidRootPart = p1:FindFirstChild("HumanoidRootPart")
+
+    if humanoidRootPart then
+        humanoidRootPart.Anchored = false
+    end
+end
+
+local function endSelection()
+    u23 = false
+    scriptParent.Enabled = false
+    CurrentCamera.CameraType = Enum.CameraType.Custom
+
+    local Character = LocalPlayer.Character
+
+    if Character then
+        showCharacter(Character)
+    end
+
+    starterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, true)
+    starterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, true)
+
+    for _, child in pairs(LocalPlayer:WaitForChild("PlayerGui"):GetChildren()) do
+        if child:IsA("ScreenGui") and child ~= scriptParent then
+            local _wasEnabled = child:GetAttribute("_wasEnabled")
+
+            if _wasEnabled ~= nil then
+                child.Enabled = _wasEnabled
+                child:SetAttribute("_wasEnabled", nil)
+            end
+        end
+    end
+end
+
+local function startSelection(p1)
+    t1 = p1
+    n1 = 1
+    u23 = true
+
+    for i, v in ipairs(t1) do
+        if v.available then
+            n1 = i
+            break
+        end
+    end
+
+    local Character = LocalPlayer.Character
+
+    if Character then
+        hideCharacter(Character)
+    end
+
+    starterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+    starterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, false)
+
+    for _, child in pairs(LocalPlayer:WaitForChild("PlayerGui"):GetChildren()) do
+        if child:IsA("ScreenGui") and child ~= scriptParent then
+            child:SetAttribute("_wasEnabled", child.Enabled)
+            child.Enabled = false
+        end
+    end
+
+    CurrentCamera.CameraType = Enum.CameraType.Scriptable
+
+    if #t1 > 0 then
+        local gatePosition = t1[n1].gatePosition
+
+        CurrentCamera.CFrame = CFrame.new(
+            gatePosition - t1[n1].gateRightVector * 18 + Vector3.new(0, 8, 0),
+            gatePosition
+        )
+    end
+
+    scriptParent.Enabled = true
+    updateUI()
+end
+
+local function doClaim()
+    if #t1 ~= 0 then
+        local v1 = t1[n1]
+
+        if v1.available then
+            claimButton.Text = "CLAIMING..."
+            claimButton.Active = false
+            claim:FireServer(v1.slotId)
+            task.delay(1, function()
+                if u23 then
+                    endSelection()
+                end
+            end)
+        end
+    end
+end
+
+start.OnClientEvent:Connect(function(p1)
+    (LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()):WaitForChild("HumanoidRootPart")
+    task.wait(0.2)
+    startSelection(p1)
+end)
+claimed.OnClientEvent:Connect(function(p1, p2)
+    for _, v in ipairs(t1) do
+        if v.slotId == p1 then
+            v.available = false
+            v.ownerName = p2
+            break
+        end
+    end
+
+    if u23 then
+        updateUI()
+    end
+end)
+leftButton.MouseButton1Click:Connect(function()
+    navigate(-1)
+end)
+rightButton.MouseButton1Click:Connect(function()
+    navigate(1)
+end)
+claimButton.MouseButton1Click:Connect(function()
+    doClaim()
+end)
+userInputService.InputBegan:Connect(function(input: InputObject, gameProcessedEvent: boolean)
+    if not gameProcessedEvent and u23 then
+        if input.KeyCode == Enum.KeyCode.Left or input.KeyCode == Enum.KeyCode.A then
+            navigate(-1)
+        elseif input.KeyCode == Enum.KeyCode.Right or input.KeyCode == Enum.KeyCode.D then
+            navigate(1)
+        elseif input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.E then
+            doClaim()
+        end
+    end
+end)
+
+الي بعده 
+
+-- Script Path: game:GetService("Players").hdhjjlawe.Backpack.Wand.MouseIcon
+-- Took 0.61s to decompile.
+-- Executor: Delta (1.1.748.1527)
+
+-- Decompiled using ByteFall
+-- discord.gg/pHTnqmmWzk
+local scriptParent = script.Parent
+local u2 = nil
+
+local function UpdateIcon()
+    if u2 then
+        u2.Icon = scriptParent.Enabled and "rbxasset://textures/GunCursor.png" or "rbxasset://textures/GunWaitCursor.png"
+    end
+end
+
+local function OnEquipped(p1)
+    u2 = p1
+
+    if u2 then
+        u2.Icon = scriptParent.Enabled and "rbxasset://textures/GunCursor.png" or "rbxasset://textures/GunWaitCursor.png"
+    end
+end
+
+local function OnChanged(p1)
+    if p1 == "Enabled" and u2 then
+        u2.Icon = scriptParent.Enabled and "rbxasset://textures/GunCursor.png" or "rbxasset://textures/GunWaitCursor.png"
+    end
+end
+
+scriptParent.Equipped:connect(OnEquipped)
+scriptParent.Changed:connect(OnChanged)
+
+
+الي بعده 
+
+-- Script Path: game:GetService("Players").hdhjjlawe.Backpack.Wand.ToolScript
+-- Took 0.13s to decompile.
+-- Executor: Delta (1.1.748.1527)
+
+-- Decompiled using ByteFall
+-- discord.gg/pHTnqmmWzk
+local LocalPlayer = game.Players.LocalPlayer
+local players = game:GetService("Players")
+
+game:GetService("Debris")
+
+local scriptParent = script.Parent
+local handle = scriptParent:WaitForChild("Handle")
+local fire = handle:WaitForChild("Fire")
+local reload = handle:WaitForChild("Reload")
+
+script:WaitForChild("HitFade")
+handle:WaitForChild("PointLight")
+
+local u7 = nil
+local u8 = nil
+local u9 = nil
+local AmmoValue = script.Parent.Ammo.Value
+local ClipsValue = script.Parent.Clips.Value
+local ClipSizeValue = script.Parent.ClipSize.Value
+local u13 = false
+local parentFire = script.Parent:WaitForChild("Fire")
+
+local function ammoCheck()
+    if LocalPlayer.PlayerGui:FindFirstChild("GunGui") then
+        gui = LocalPlayer.PlayerGui.GunGui
+
+        if script.Parent.Ammo.Value == nil then
+            gui.Bar.GunLabel.Text = script.Parent.Name
+            gui.Bar.AmmoLabel.Text = ""
+            gui.Bar.Fill.Size = UDim2.new(-1, 0, 0.8, 0)
+        elseif ClipsValue == nil then
+            gui.Bar.GunLabel.Text = script.Parent.Name
+            gui.Bar.AmmoLabel.Text = tostring(script.Parent.Ammo.Value) .. "/" .. tostring(ClipSizeValue)
+            gui.Bar.Fill.Size = UDim2.new(-1 * script.Parent.Ammo.Value / ClipSizeValue, 0, 0.8, 0)
+            gui.Bar.Fill.Visible = true
+        else
+            gui.Bar.GunLabel.Text = script.Parent.Name
+            gui.Bar.AmmoLabel.Text = tostring(script.Parent.Ammo.Value) .. "/" .. tostring(ClipSizeValue)
+            gui.Bar.Fill.Size = UDim2.new(-1 * script.Parent.Ammo.Value / ClipSizeValue, 0, 0.8, 0)
+            gui.Bar.Fill.Visible = true
+        end
+
+        if u13 then
+            gui.Bar.AmmoLabel.Text = "Reloading"
+            reload:Play()
+            gui.Bar.Fill.Size = UDim2.new(0, 0, 0.8, 0)
+
+            for _ = 1, ClipSizeValue do
+                if u13 == true then
+                    gui.Bar.Fill.Size = gui.Bar.Fill.Size + UDim2.new(-1 / ClipSizeValue, 0, 0, 0)
+                    script.Parent.Ammo.Value = script.Parent.Ammo.Value + 1
+                end
+
+                wait(0.1)
+            end
+
+            u13 = false
+            ammoCheck()
+        end
+    end
+end
+
+local function reloadGun()
+    if ClipsValue > 0 then
+        u13 = true
+        AmmoValue = ClipSizeValue
+        ClipsValue -= 1
+        ammoCheck()
+    end
+end
+
+local function OnEquipped(_)
+    script.GunGui:clone().Parent = game.Players.LocalPlayer.PlayerGui
+    ammoCheck()
+    u7 = scriptParent.Parent
+    u8 = u7:WaitForChild("Humanoid")
+    u9 = players:GetPlayerFromCharacter(u7)
+end
+
+local function OnActivated()
+    if scriptParent.Enabled and u8.Health > 0 and u13 == false then
+        if script.Parent.Ammo.Value > 0 then
+            AmmoValue = AmmoValue
+            ammoCheck()
+            fire:Play()
+
+            local handleCFrame = handle.CFrame
+            local v2 = handleCFrame.p + handleCFrame:vectorToWorldSpace(Vector3.new(0, 1, 0))
+            local cFrame = CFrame.new(v2, u8.TargetPoint)
+
+            parentFire:FireServer(cFrame)
+            scriptParent.Enabled = false
+            wait(0.3)
+            scriptParent.Enabled = true
+        elseif ClipsValue > 0 then
+            u13 = true
+            AmmoValue = ClipSizeValue
+            ClipsValue -= 1
+            ammoCheck()
+        end
+    end
+end
+
+local function OnUnequipped()
+    if LocalPlayer.PlayerGui:FindFirstChild("GunGui") ~= nil then
+        u13 = false
+        LocalPlayer.PlayerGui:FindFirstChild("GunGui"):Destroy()
+    end
+end
+
+scriptParent.Equipped:connect(OnEquipped)
+scriptParent.Unequipped:connect(OnUnequipped)
+scriptParent.Activated:connect(OnActivated)
+
+
+الي بعده 
+
+game:GetService("Players").LocalPlayer.Backpack.Wand.Fire
+
+

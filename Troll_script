@@ -1,4 +1,4 @@
---[[ Extended Utility GUI v7 — Sidebar Menu + Mobile Fixed ]]
+--[[ Extended Utility GUI v7 — Sidebar Menu + Mobile Fixed (Moved Down) ]]
 
 local Players           = game:GetService("Players")
 local UserInputService  = game:GetService("UserInputService")
@@ -579,9 +579,9 @@ local function enableDrag(handle, target)
     end)
 end
 
--- Main Toggle Button (الزر الرئيسي)
+-- Main Toggle Button (نزلناه لتحت شوي)
 local modeBtn = Instance.new("ImageButton")
-modeBtn.Size = UDim2.fromOffset(38,38); modeBtn.Position = UDim2.fromOffset(14,14)
+modeBtn.Size = UDim2.fromOffset(38,38); modeBtn.Position = UDim2.fromOffset(14, 50) -- كان 14
 modeBtn.BackgroundColor3 = Color3.fromRGB(16,16,19); modeBtn.BorderSizePixel = 0
 modeBtn.Image = ICON_CLOSE; modeBtn.ImageColor3 = Color3.fromRGB(235,70,80)
 modeBtn.ZIndex = 650; modeBtn.Parent = sg
@@ -597,9 +597,9 @@ local function toggleGui()
 end
 modeBtn.MouseButton1Click:Connect(toggleGui)
 
--- Search Box
+-- Search Box (نزلناه لتحت شوي)
 local searchBox = Instance.new("TextBox")
-searchBox.Size = UDim2.fromOffset(152,22); searchBox.Position = UDim2.fromOffset(60,14)
+searchBox.Size = UDim2.fromOffset(152,22); searchBox.Position = UDim2.fromOffset(60, 50) -- كان 14
 searchBox.BackgroundColor3 = Color3.fromRGB(16,16,19); searchBox.BorderSizePixel = 0
 searchBox.PlaceholderText = "Search..."; searchBox.PlaceholderColor3 = Color3.fromRGB(130,135,145)
 searchBox.TextColor3 = Color3.fromRGB(240,244,250); searchBox.Font = Enum.Font.Code
@@ -607,11 +607,11 @@ searchBox.TextSize = 11; searchBox.ClearTextOnFocus = false; searchBox.ZIndex = 
 local ss = Instance.new("UIStroke"); ss.Color = Color3.fromRGB(90,95,110); ss.Thickness = 1; ss.Parent = searchBox
 enableDrag(searchBox, searchBox)
 
--- ================== SIDEBAR (القائمة الجانبية) ==================
+-- ================== SIDEBAR (القائمة الجانبية - نزلناها لتحت) ==================
 local sidebar = Instance.new("ScrollingFrame")
 sidebar.Name = "Sidebar"
-sidebar.Size = UDim2.fromOffset(110, 400)
-sidebar.Position = UDim2.fromOffset(14, 64)
+sidebar.Size = UDim2.fromOffset(110, 380)
+sidebar.Position = UDim2.fromOffset(14, 100) -- كان 64
 sidebar.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
 sidebar.BorderSizePixel = 0
 sidebar.ScrollBarThickness = 2
@@ -627,7 +627,7 @@ local function createColumn(title, headerColor)
     local colWidth, rowHeight, headerHeight = 152, 20, 22
     local col = Instance.new("Frame")
     col.Size = UDim2.fromOffset(colWidth, headerHeight)
-    col.Position = UDim2.fromOffset(140, 64)
+    col.Position = UDim2.fromOffset(140, 100) -- كان 64
     col.BackgroundColor3 = Color3.fromRGB(16,16,18); col.BorderSizePixel = 0
     col.ZIndex = 410; col.Parent = guiHolder
     col.Visible = false -- مخفي افتراضياً
@@ -661,7 +661,6 @@ local function createColumn(title, headerColor)
     closeBtn.ZIndex = 420; closeBtn.Parent = col
     closeBtn.MouseButton1Click:Connect(function()
         col.Visible = false
-        -- تحديث لون زر السايدبار
         for _, sb in ipairs(sideButtons) do
             if sb.Name == title then sb.BackgroundColor3 = Color3.fromRGB(30, 30, 35) end
         end
@@ -990,8 +989,8 @@ for i, colObj in ipairs(allColumns) do
     btn.MouseButton1Click:Connect(function()
         colObj.frame.Visible = not colObj.frame.Visible
         if colObj.frame.Visible then
-            -- عند الفتح نرتبه جنب القائمة الجانبية
-            colObj.frame.Position = UDim2.fromOffset(140, 64 + (math.random(-10, 10)))
+            -- عند الفتح نرتبه جنب القائمة الجانبية في نفس المستوى
+            colObj.frame.Position = UDim2.fromOffset(140, 100)
             btn.BackgroundColor3 = Color3.fromRGB(185, 45, 55)
         else
             btn.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
@@ -1002,4 +1001,4 @@ for i, colObj in ipairs(allColumns) do
 end
 
 applyCharacterStats()
-notify("✅ Script v7 Loaded — Sidebar Menu", Color3.fromRGB(110,235,155))
+notify("✅ Script v7 Loaded (Moved Down)", Color3.fromRGB(110,235,155))

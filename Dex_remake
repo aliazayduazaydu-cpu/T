@@ -6106,7 +6106,7 @@ local function main()
 				--[[background mod set to 0.05]]	{3,"Frame",{BackgroundColor3=Color3.new(0.17647059261799,0.17647059261799,0.17647059261799),BorderSizePixel=0,Name="Content",Parent={2},Position=UDim2.new(0,0,0,20),Size=UDim2.new(1,0,1,-20),ClipsDescendants=true}},
 				{4,"Frame",{BackgroundColor3=Color3.fromRGB(33,33,33),BorderSizePixel=0,Name="Line",Parent={3},Size=UDim2.new(1,0,0,1),}},
 				{5,"TextButton",{AutoButtonColor=false,BackgroundColor3=Color3.new(0.20392157137394,0.20392157137394,0.20392157137394),BorderSizePixel=0,Name="TopBar",Parent={2},Size=UDim2.new(1,0,0,34),Text = ""}},
-				{6,"TextLabel",{BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,Font=Enum.Font.Arcade,Name="Title",Parent={5},Position=UDim2.new(0,5,0,0),Size=UDim2.new(1,-10,0,34),Text="Window",TextColor3=Color3.new(1,1,1),TextSize=20,TextXAlignment=0}},
+				{6,"TextLabel",{BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,Font=Enum.Font.Arcade,Name="Title",Parent={5},Position=UDim2.new(0,5,0,0),Size=UDim2.new(0.5,-10,0,34),Text="Window",TextColor3=Color3.new(1,1,1),TextSize=16,ZIndex=2,TextTruncate=Enum.TextTruncate.AtEnd,TextXAlignment=0}},
 				{7,"TextButton",{AutoButtonColor=false,BackgroundColor3=Color3.new(0.12549020349979,0.12549020349979,0.12549020349979),BackgroundTransparency=1,BorderSizePixel=0,Font=3,Name="Close",Parent={5},Position=UDim2.new(1,-22,0,9),Size=UDim2.new(0,16,0,16),Text="",TextColor3=Color3.new(1,1,1),TextSize=14,}},
 				{8,"ImageLabel",{BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,Image="rbxassetid://5054663650",Parent={7},Position=UDim2.new(0,3,0,3),Size=UDim2.new(0,10,0,10),}},
 				{9,"UICorner",{CornerRadius=UDim.new(0,4),Parent={7},}},
@@ -6165,8 +6165,8 @@ local function main()
 			local credit = Instance.new("TextLabel")
 			credit.Name = "AlawiCredit"
 			credit.BackgroundTransparency = 1
-			credit.Size = UDim2.new(0, 200, 1, 0)
-			credit.Position = UDim2.new(1, -250, 0, 0)
+			credit.Size = UDim2.new(0, 190, 1, 0)
+			credit.Position = UDim2.new(1, -240, 0, 0)
 			credit.Text = "ALAWI DEX MOBILE ULTIMATE  👾"
 			credit.TextColor3 = Color3.new(0, 0, 0)
 			credit.TextXAlignment = Enum.TextXAlignment.Right

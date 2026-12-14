@@ -1,14 +1,11 @@
--- [[ ALAWI STRICT SCANNER - CLICKGUI (WITH ICON PREVIEW + COPY ALL) ]]
--- Categories: LocalScripts | Remotes | Touch Fire | Click Fire | Map Icons
--- Visuals: Left-to-Right Gray-to-Black Gradient | Halloween Typography | Colored Icons + Labels Below
+-- [[ ALAWI STRICT CLICKGUI - ALL SCRIPTS CODE + PATH COPY + REMOTES + TOUCH + CLICK ]]
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
-local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
 
--- // 1. Safe Service & Client-Side Evasion Guard
+-- // 1. Safe Service Helper
 local _cloneref = cloneref or function(obj) return obj end
 local function safeService(name)
 	local ok, srv = pcall(function()
@@ -23,36 +20,22 @@ local ReplicatedFirst = safeService("ReplicatedFirst")
 local StarterPlayer = safeService("StarterPlayer")
 local Lighting = safeService("Lighting")
 
-local function initClientGuard()
-	if not (hookmetamethod and checkcaller) then return end
-	pcall(function()
-		local oldNamecall
-		oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
-			if not checkcaller() then
-				return oldNamecall(self, ...)
-			end
-			return oldNamecall(self, ...)
-		end)
-	end)
-end
-initClientGuard()
-
--- // 2. Appropriate Icons Only (No random icons)
+-- // 2. Appropriate Icons Only
 local Icons = {
-	localscript = "rbxassetid://10709807111", -- code / script
-	remote      = "rbxassetid://10734931596", -- signal / remote
-	touch       = "rbxassetid://10723376114", -- flame / touch fire
-	click       = "rbxassetid://10734898355", -- pointer / click detector
-	mapicon     = "rbxassetid://10723346818", -- image / map icon
-	close       = "rbxassetid://10747384394", -- close x
-	copy        = "rbxassetid://10709812159", -- copy path
-	play        = "rbxassetid://10734923549", -- trigger / fire
+	localscript = "rbxassetid://10709807111", -- code
+	remote      = "rbxassetid://10734931596", -- remote/signal
+	touch       = "rbxassetid://10723376114", -- flame/touch
+	click       = "rbxassetid://10734898355", -- click pointer
+	close       = "rbxassetid://10747384394", -- x
+	copy        = "rbxassetid://10709812159", -- copy
+	play        = "rbxassetid://10734923549", -- trigger
+	view        = "rbxassetid://10723346818", -- inspect code
 }
 
--- // 3. Parent & Path Utilities
-local function getGuiRoot()
+-- // 3. GUI Parent & Path Helpers
+local function getGuiParent()
 	local ok, hui = pcall(function()
-		return gethui and gethui() or CoreGui
+		return gethui and gethui() or game:GetService("CoreGui")
 	end)
 	if ok and hui then return hui end
 	return LocalPlayer:WaitForChild("PlayerGui")
@@ -86,16 +69,122 @@ local function getSourceContainerName(inst)
 	return curr.Name
 end
 
-local function copyTextSafe(txt)
+local function copyToClip(text)
 	if type(setclipboard) == "function" then
-		pcall(setclipboard, txt)
+		pcall(setclipboard, text)
 		return true
 	end
 	return false
 end
 
--- // 4. Touch & Click Actions
-local function fireTouchAction(touchInst)
+-- // 4. LocalScript Source Extractor + Fallback + Purpose Analyzer
+local function extractLocalScriptSource(ls)
+	if not (ls and ls:IsA("LocalScript")) then
+		return nil, "ليست LocalScript"
+	end
+
+	if type(decompile) == "function" then
+		local ok, src = pcall(decompile, ls)
+		if ok and type(src) == "string" and #src:gsub("%s+", "") > 0 then
+			return src, nil
+		end
+	end
+
+	local bcInfo = nil
+	if type(getscriptbytecode) == "function" then
+		local okByte, bc = pcall(getscriptbytecode, ls)
+		if okByte and bc then
+			bcInfo = tostring(#tostring(bc)) .. " bytes"
+			if type(dumpstring) == "function" then
+				local okDump, dumped = pcall(dumpstring, bc)
+				if okDump and type(dumped) == "string" and #dumped:gsub("%s+", "") > 0 then
+					return dumped, nil
+				end
+			end
+		end
+	end
+
+	if type(getscriptclosure) == "function" then
+		local okCls, cls = pcall(getscriptclosure, ls)
+		if okCls and type(cls) == "function" and debug and type(debug.getconstants) == "function" then
+			local okC, consts = pcall(debug.getconstants, cls)
+			if okC and type(consts) == "table" and #consts > 0 then
+				local lines = {
+					"-- لم يتوفر decompile كامل، هذه الثوابت/النصوص المستخرجة:",
+				}
+				for idx, val in pairs(consts) do
+					if type(val) == "string" and #val > 0 and #val < 120 then
+						table.insert(lines, string.format("-- [%s] %q", tostring(idx), val))
+					end
+				end
+				if #lines > 1 then
+					return table.concat(lines, "\n"), nil
+				end
+			end
+		end
+	end
+
+	if bcInfo then
+		return "-- Bytecode متوفر (" .. bcInfo .. ") ولكن المنفذ لا يدعم decompile لهذا السكربت.", nil
+	end
+
+	return nil, "تعذر قراءة كود هذا السكربت في المنفذ الحالي."
+end
+
+local function analyzeScriptPurpose(ls, sourceCode)
+	local reasons = {}
+	local combined = (ls.Name .. " " .. getFullPath(ls) .. " " .. (sourceCode or "")):lower()
+
+	if combined:find(":destroy()") and (combined:find("tool") or combined:find("backpack") or combined:find("getattribute")) then
+		table.insert(reasons, "تقييد أو حذف أدوات/عناصر غير مطابقة في الحقيبة")
+	end
+	if combined:find("tycoon") or combined:find("claim") or combined:find("slotid") or combined:find("dropper") then
+		table.insert(reasons, "إدارة التايكون أو الاستلام")
+	end
+	if combined:find("camera") or combined:find("cameratype") or combined:find("scriptable") or combined:find("tweenservice") then
+		table.insert(reasons, "التحكم بالكاميرا أو الانتقال")
+	end
+	if combined:find("cash") or combined:find("coin") or combined:find("money") or combined:find("leaderstats") or combined:find("attributechanged") then
+		table.insert(reasons, "متابعة الرصيد/العملات أو تحديث الواجهة")
+	end
+	if combined:find("fireserver") or combined:find("invokeserver") or combined:find("onclientevent") or combined:find("remote") then
+		table.insert(reasons, "التواصل مع السيرفر عبر Remotes")
+	end
+	if combined:find("equipped") or combined:find("unequipped") or combined:find("activated") or combined:find("tool") or combined:find("ammo") then
+		table.insert(reasons, "تشغيل وإدارة أداة أو سلاح عند التجهيز والتفعيل")
+	end
+	if combined:find("mousebutton1click") or combined:find("screengui") or combined:find("textbutton") or combined:find("imagebutton") or combined:find("visible") then
+		table.insert(reasons, "التحكم بأزرار وعناصر الواجهة (GUI)")
+	end
+	if combined:find("humanoid") or combined:find("walkspeed") or combined:find("jumppower") or combined:find("animate") or combined:find("userinputservice") then
+		table.insert(reasons, "إدخال اللاعب وحركة الشخصية أو الأنيميشن")
+	end
+
+	if #reasons == 0 then
+		if sourceCode and #sourceCode > 0 and not sourceCode:find("^%-%- Bytecode") and not sourceCode:find("^%-%- لم يتوفر") then
+			return "سكربت محلي ينفذ منطقاً مخصصاً في اللعبة (راجع الكود للتفاصيل)."
+		end
+		return "سكربت محلي (لم يظهر نص كود صريح لتحليل تفاصيله بدقة)."
+	end
+
+	return table.concat(reasons, " • ")
+end
+
+local function formatScriptWithPath(ls)
+	local pathStr = getFullPath(ls)
+	local src = extractLocalScriptSource(ls)
+	local purpose = analyzeScriptPurpose(ls, src)
+	return string.format(
+		"-- Script: %s\n-- Path: %s\n-- Purpose: %s\n%s",
+		ls.Name,
+		pathStr,
+		purpose,
+		src or "-- (لم يتوفر كود لهذا السكربت)"
+	)
+end
+
+-- // 5. Touch & Click Actions
+local function triggerTouch(touchInst)
 	local char = LocalPlayer.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	local part = touchInst and touchInst.Parent
@@ -120,7 +209,7 @@ local function fireTouchAction(touchInst)
 	end
 end
 
-local function fireClickAction(clickInst)
+local function triggerClick(clickInst)
 	if not (clickInst and clickInst:IsA("ClickDetector")) then
 		return false, "Invalid"
 	end
@@ -131,18 +220,17 @@ local function fireClickAction(clickInst)
 	return false, "No API"
 end
 
--- // 5. Strictly Filtered Non-Lagging Scanner
+-- // 6. Strict Non-Lagging Scanner (Only Requested Types)
 local Cache = {
 	LocalScripts = {},
 	Remotes = {},
 	Touches = {},
 	Clicks = {},
-	MapIcons = {},
 }
 
 local isScanning = false
 
-local function getRoots()
+local function getScanRoots()
 	return {
 		Workspace,
 		ReplicatedStorage,
@@ -155,7 +243,7 @@ local function getRoots()
 	}
 end
 
-local function classifyStrict(obj)
+local function classifyRequested(obj)
 	if obj:IsA("LocalScript") then
 		return "LocalScripts"
 	elseif obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") or obj:IsA("UnreliableRemoteEvent") then
@@ -164,13 +252,11 @@ local function classifyStrict(obj)
 		return "Touches"
 	elseif obj:IsA("ClickDetector") then
 		return "Clicks"
-	elseif (obj:IsA("ImageLabel") or obj:IsA("ImageButton")) and obj.Image ~= "" then
-		return "MapIcons"
 	end
 	return nil
 end
 
-local function runStrictScan(onDone)
+local function scanStrictAsync(onDone)
 	if isScanning then return end
 	isScanning = true
 
@@ -181,23 +267,23 @@ local function runStrictScan(onDone)
 	local seen = setmetatable({}, {__mode = "k"})
 
 	task.spawn(function()
-		local stepBudget = 0
-		for _, root in ipairs(getRoots()) do
+		local budget = 0
+		for _, root in ipairs(getScanRoots()) do
 			if root and root.Parent then
 				local ok, desc = pcall(function() return root:GetDescendants() end)
 				if ok and desc then
 					for i = 1, #desc do
 						local obj = desc[i]
 						if not seen[obj] then
-							local cat = classifyStrict(obj)
+							local cat = classifyRequested(obj)
 							if cat then
 								seen[obj] = true
 								table.insert(Cache[cat], obj)
 							end
 						end
-						stepBudget += 1
-						if stepBudget >= 180 then
-							stepBudget = 0
+						budget += 1
+						if budget >= 200 then
+							budget = 0
 							task.wait()
 						end
 					end
@@ -210,20 +296,20 @@ local function runStrictScan(onDone)
 	end)
 end
 
--- // 6. UI Styling (Left-to-Right Gray -> Black Gradient + Halloween Style)
-local guiParent = getGuiRoot()
-if guiParent:FindFirstChild("AlawiStrictClickGUI") then
-	guiParent.AlawiStrictClickGUI:Destroy()
+-- // 7. UI Setup: Left-to-Right Gray->Black Gradient + Halloween Typography
+local guiRoot = getGuiParent()
+if guiRoot:FindFirstChild("AlawiCleanScriptGUI") then
+	guiRoot.AlawiCleanScriptGUI:Destroy()
 end
 
 local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "AlawiStrictClickGUI"
+screenGui.Name = "AlawiCleanScriptGUI"
 screenGui.ResetOnSpawn = false
 screenGui.IgnoreGuiInset = true
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-screenGui.Parent = guiParent
+screenGui.Parent = guiRoot
 
-local function applyGrayToBlack(frame, transp)
+local function applyGrayToBlackGradient(frame, transparency)
 	local grad = Instance.new("UIGradient")
 	grad.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.fromRGB(76, 76, 76)),
@@ -232,12 +318,12 @@ local function applyGrayToBlack(frame, transp)
 	})
 	grad.Rotation = 0
 	grad.Parent = frame
-	if transp then
-		frame.BackgroundTransparency = transp
+	if transparency then
+		frame.BackgroundTransparency = transparency
 	end
 end
 
-local function applyHalloweenText(lbl, isHeader)
+local function styleHalloween(lbl, isHeader)
 	lbl.Font = Enum.Font.Creepster
 	lbl.TextColor3 = isHeader and Color3.fromRGB(255, 130, 25) or Color3.fromRGB(238, 226, 214)
 	local stroke = Instance.new("UIStroke")
@@ -246,15 +332,15 @@ local function applyHalloweenText(lbl, isHeader)
 	stroke.Parent = lbl
 end
 
-local function makeDraggable(dragBar, targetWin)
+local function makeDraggable(handle, target)
 	local dragging = false
-	local activeInput, startPos, startWinPos
+	local activeInput, startPos, startTargetPos
 
-	dragBar.InputBegan:Connect(function(input)
+	handle.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
 			startPos = input.Position
-			startWinPos = targetWin.Position
+			startTargetPos = target.Position
 			input.Changed:Connect(function()
 				if input.UserInputState == Enum.UserInputState.End then
 					dragging = false
@@ -263,7 +349,7 @@ local function makeDraggable(dragBar, targetWin)
 		end
 	end)
 
-	dragBar.InputChanged:Connect(function(input)
+	handle.InputChanged:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 			activeInput = input
 		end
@@ -272,33 +358,33 @@ local function makeDraggable(dragBar, targetWin)
 	UserInputService.InputChanged:Connect(function(input)
 		if dragging and input == activeInput then
 			local delta = input.Position - startPos
-			targetWin.Position = UDim2.new(
-				startWinPos.X.Scale,
-				startWinPos.X.Offset + delta.X,
-				startWinPos.Y.Scale,
-				startWinPos.Y.Offset + delta.Y
+			target.Position = UDim2.new(
+				startTargetPos.X.Scale,
+				startTargetPos.X.Offset + delta.X,
+				startTargetPos.Y.Scale,
+				startTargetPos.Y.Offset + delta.Y
 			)
 		end
 	end)
 end
 
--- // 7. Initial Menu Selector (Soft Dark Frame + Colored Icon + Name Below)
-local selectorWin = Instance.new("Frame")
-selectorWin.Name = "SelectorMenu"
-selectorWin.Size = UDim2.new(0, 316, 0, 112)
-selectorWin.Position = UDim2.new(0.5, -158, 0.14, 0)
-selectorWin.BackgroundColor3 = Color3.fromRGB(32, 32, 35)
-selectorWin.BorderSizePixel = 0
-selectorWin.Active = true
-selectorWin.Parent = screenGui
-Instance.new("UICorner", selectorWin).CornerRadius = UDim.new(0, 10)
+-- // 8. Initial Selector Menu
+local selectorFrame = Instance.new("Frame")
+selectorFrame.Name = "SelectorFrame"
+selectorFrame.Size = UDim2.new(0, 286, 0, 112)
+selectorFrame.Position = UDim2.new(0.5, -143, 0.14, 0)
+selectorFrame.BackgroundColor3 = Color3.fromRGB(32, 32, 35)
+selectorFrame.BorderSizePixel = 0
+selectorFrame.Active = true
+selectorFrame.Parent = screenGui
+Instance.new("UICorner", selectorFrame).CornerRadius = UDim.new(0, 10)
 
-local selTop = Instance.new("Frame")
-selTop.Size = UDim2.new(1, 0, 0, 26)
-selTop.BackgroundColor3 = Color3.fromRGB(42, 42, 46)
-selTop.BorderSizePixel = 0
-selTop.Parent = selectorWin
-Instance.new("UICorner", selTop).CornerRadius = UDim.new(0, 10)
+local selHeader = Instance.new("Frame")
+selHeader.Size = UDim2.new(1, 0, 0, 26)
+selHeader.BackgroundColor3 = Color3.fromRGB(42, 42, 46)
+selHeader.BorderSizePixel = 0
+selHeader.Parent = selectorFrame
+Instance.new("UICorner", selHeader).CornerRadius = UDim.new(0, 10)
 
 local selTitle = Instance.new("TextLabel")
 selTitle.Size = UDim2.new(1, -32, 1, 0)
@@ -307,37 +393,37 @@ selTitle.BackgroundTransparency = 1
 selTitle.Text = "Alawi ClickGUI • اختر قائمة"
 selTitle.TextSize = 18
 selTitle.TextXAlignment = Enum.TextXAlignment.Left
-selTitle.Parent = selTop
-applyHalloweenText(selTitle, true)
+selTitle.Parent = selHeader
+styleHalloween(selTitle, true)
 
-local destroyBtn = Instance.new("ImageButton")
-destroyBtn.Size = UDim2.new(0, 18, 0, 18)
-destroyBtn.Position = UDim2.new(1, -23, 0.5, -9)
-destroyBtn.BackgroundTransparency = 1
-destroyBtn.Image = Icons.close
-destroyBtn.ImageColor3 = Color3.fromRGB(255, 90, 90)
-destroyBtn.Parent = selTop
-destroyBtn.MouseButton1Click:Connect(function()
+local closeGuiBtn = Instance.new("ImageButton")
+closeGuiBtn.Size = UDim2.new(0, 18, 0, 18)
+closeGuiBtn.Position = UDim2.new(1, -23, 0.5, -9)
+closeGuiBtn.BackgroundTransparency = 1
+closeGuiBtn.Image = Icons.close
+closeGuiBtn.ImageColor3 = Color3.fromRGB(255, 90, 90)
+closeGuiBtn.Parent = selHeader
+closeGuiBtn.MouseButton1Click:Connect(function()
 	screenGui:Destroy()
 end)
 
-makeDraggable(selTop, selectorWin)
+makeDraggable(selHeader, selectorFrame)
 
-local cardsRow = Instance.new("Frame")
-cardsRow.Size = UDim2.new(1, -10, 0, 74)
-cardsRow.Position = UDim2.new(0, 5, 0, 31)
-cardsRow.BackgroundTransparency = 1
-cardsRow.Parent = selectorWin
+local cardsBar = Instance.new("Frame")
+cardsBar.Size = UDim2.new(1, -10, 0, 74)
+cardsBar.Position = UDim2.new(0, 5, 0, 31)
+cardsBar.BackgroundTransparency = 1
+cardsBar.Parent = selectorFrame
 
-local cardsLayout = Instance.new("UIListLayout")
-cardsLayout.FillDirection = Enum.FillDirection.Horizontal
-cardsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-cardsLayout.Padding = UDim.new(0, 5)
-cardsLayout.Parent = cardsRow
+local cardsList = Instance.new("UIListLayout")
+cardsList.FillDirection = Enum.FillDirection.Horizontal
+cardsList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+cardsList.Padding = UDim.new(0, 6)
+cardsList.Parent = cardsBar
 
--- // 8. Compact ClickGUI Window
+-- // 9. Compact ClickGUI Window
 local clickGuiWin = Instance.new("Frame")
-clickGuiWin.Name = "CompactClickGUI"
+clickGuiWin.Name = "ClickGUIWindow"
 clickGuiWin.Size = UDim2.new(0, 336, 0, 228)
 clickGuiWin.Position = UDim2.new(0.5, -168, 0.36, 0)
 clickGuiWin.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
@@ -346,15 +432,15 @@ clickGuiWin.Visible = false
 clickGuiWin.Active = true
 clickGuiWin.Parent = screenGui
 Instance.new("UICorner", clickGuiWin).CornerRadius = UDim.new(0, 9)
-applyGrayToBlack(clickGuiWin, 0)
+applyGrayToBlackGradient(clickGuiWin, 0)
 
-local cgTop = Instance.new("Frame")
-cgTop.Size = UDim2.new(1, 0, 0, 26)
-cgTop.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-cgTop.BorderSizePixel = 0
-cgTop.Parent = clickGuiWin
-Instance.new("UICorner", cgTop).CornerRadius = UDim.new(0, 9)
-applyGrayToBlack(cgTop, 0.1)
+local cgBar = Instance.new("Frame")
+cgBar.Size = UDim2.new(1, 0, 0, 26)
+cgBar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+cgBar.BorderSizePixel = 0
+cgBar.Parent = clickGuiWin
+Instance.new("UICorner", cgBar).CornerRadius = UDim.new(0, 9)
+applyGrayToBlackGradient(cgBar, 0.1)
 
 local cgTitle = Instance.new("TextLabel")
 cgTitle.Size = UDim2.new(1, -142, 1, 0)
@@ -364,8 +450,8 @@ cgTitle.Text = "قائمة"
 cgTitle.TextSize = 18
 cgTitle.TextXAlignment = Enum.TextXAlignment.Left
 cgTitle.TextTruncate = Enum.TextTruncate.AtEnd
-cgTitle.Parent = cgTop
-applyHalloweenText(cgTitle, true)
+cgTitle.Parent = cgBar
+styleHalloween(cgTitle, true)
 
 local copyAllBtn = Instance.new("TextButton")
 copyAllBtn.Size = UDim2.new(0, 62, 0, 18)
@@ -373,19 +459,19 @@ copyAllBtn.Position = UDim2.new(1, -132, 0.5, -9)
 copyAllBtn.BackgroundColor3 = Color3.fromRGB(48, 48, 48)
 copyAllBtn.Text = "نسخ الكل"
 copyAllBtn.TextSize = 14
-copyAllBtn.Parent = cgTop
-applyHalloweenText(copyAllBtn, false)
+copyAllBtn.Parent = cgBar
+styleHalloween(copyAllBtn, false)
 Instance.new("UICorner", copyAllBtn).CornerRadius = UDim.new(0, 5)
 
-local refreshBtn = Instance.new("TextButton")
-refreshBtn.Size = UDim2.new(0, 42, 0, 18)
-refreshBtn.Position = UDim2.new(1, -66, 0.5, -9)
-refreshBtn.BackgroundColor3 = Color3.fromRGB(48, 48, 48)
-refreshBtn.Text = "فحص"
-refreshBtn.TextSize = 14
-refreshBtn.Parent = cgTop
-applyHalloweenText(refreshBtn, false)
-Instance.new("UICorner", refreshBtn).CornerRadius = UDim.new(0, 5)
+local scanBtn = Instance.new("TextButton")
+scanBtn.Size = UDim2.new(0, 42, 0, 18)
+scanBtn.Position = UDim2.new(1, -66, 0.5, -9)
+scanBtn.BackgroundColor3 = Color3.fromRGB(48, 48, 48)
+scanBtn.Text = "فحص"
+scanBtn.TextSize = 14
+scanBtn.Parent = cgBar
+styleHalloween(scanBtn, false)
+Instance.new("UICorner", scanBtn).CornerRadius = UDim.new(0, 5)
 
 local hideWinBtn = Instance.new("ImageButton")
 hideWinBtn.Size = UDim2.new(0, 18, 0, 18)
@@ -393,53 +479,221 @@ hideWinBtn.Position = UDim2.new(1, -21, 0.5, -9)
 hideWinBtn.BackgroundTransparency = 1
 hideWinBtn.Image = Icons.close
 hideWinBtn.ImageColor3 = Color3.fromRGB(255, 90, 90)
-hideWinBtn.Parent = cgTop
+hideWinBtn.Parent = cgBar
 hideWinBtn.MouseButton1Click:Connect(function()
 	clickGuiWin.Visible = false
 end)
 
-makeDraggable(cgTop, clickGuiWin)
+makeDraggable(cgBar, clickGuiWin)
 
-local filterBox = Instance.new("TextBox")
-filterBox.Size = UDim2.new(1, -12, 0, 22)
-filterBox.Position = UDim2.new(0, 6, 0, 30)
-filterBox.BackgroundColor3 = Color3.fromRGB(22, 22, 22)
-filterBox.PlaceholderText = "بحث بالاسم أو المكان..."
-filterBox.PlaceholderColor3 = Color3.fromRGB(135, 135, 135)
-filterBox.Text = ""
-filterBox.TextSize = 15
-filterBox.ClearTextOnFocus = false
-filterBox.Parent = clickGuiWin
-applyHalloweenText(filterBox, false)
-Instance.new("UICorner", filterBox).CornerRadius = UDim.new(0, 5)
+local searchBox = Instance.new("TextBox")
+searchBox.Size = UDim2.new(1, -12, 0, 22)
+searchBox.Position = UDim2.new(0, 6, 0, 30)
+searchBox.BackgroundColor3 = Color3.fromRGB(22, 22, 22)
+searchBox.PlaceholderText = "بحث بالاسم أو المكان..."
+searchBox.PlaceholderColor3 = Color3.fromRGB(135, 135, 135)
+searchBox.Text = ""
+searchBox.TextSize = 15
+searchBox.ClearTextOnFocus = false
+searchBox.Parent = clickGuiWin
+styleHalloween(searchBox, false)
+Instance.new("UICorner", searchBox).CornerRadius = UDim.new(0, 5)
 
-local itemsScroll = Instance.new("ScrollingFrame")
-itemsScroll.Size = UDim2.new(1, -12, 1, -58)
-itemsScroll.Position = UDim2.new(0, 6, 0, 55)
-itemsScroll.BackgroundTransparency = 1
-itemsScroll.ScrollBarThickness = 3
-itemsScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-itemsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-itemsScroll.Parent = clickGuiWin
+local resultsScroll = Instance.new("ScrollingFrame")
+resultsScroll.Size = UDim2.new(1, -12, 1, -58)
+resultsScroll.Position = UDim2.new(0, 6, 0, 55)
+resultsScroll.BackgroundTransparency = 1
+resultsScroll.ScrollBarThickness = 3
+resultsScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+resultsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+resultsScroll.Parent = clickGuiWin
 
-local itemsLayout = Instance.new("UIListLayout")
-itemsLayout.Padding = UDim.new(0, 4)
-itemsLayout.Parent = itemsScroll
+local resultsLayout = Instance.new("UIListLayout")
+resultsLayout.Padding = UDim.new(0, 4)
+resultsLayout.Parent = resultsScroll
 
+-- // 10. Code + Copy + Purpose Viewer Modal (For LocalScripts)
+local codeModal = Instance.new("Frame")
+codeModal.Name = "CodePurposeModal"
+codeModal.Size = UDim2.new(0, 344, 0, 240)
+codeModal.Position = UDim2.new(0.5, -172, 0.34, 0)
+codeModal.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+codeModal.BorderSizePixel = 0
+codeModal.Visible = false
+codeModal.Active = true
+codeModal.ZIndex = 10
+codeModal.Parent = screenGui
+Instance.new("UICorner", codeModal).CornerRadius = UDim.new(0, 9)
+applyGrayToBlackGradient(codeModal, 0)
+
+local cmTop = Instance.new("Frame")
+cmTop.Size = UDim2.new(1, 0, 0, 26)
+cmTop.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+cmTop.BorderSizePixel = 0
+cmTop.ZIndex = 11
+cmTop.Parent = codeModal
+Instance.new("UICorner", cmTop).CornerRadius = UDim.new(0, 9)
+applyGrayToBlackGradient(cmTop, 0.1)
+
+local cmTitle = Instance.new("TextLabel")
+cmTitle.Size = UDim2.new(1, -108, 1, 0)
+cmTitle.Position = UDim2.new(0, 8, 0, 0)
+cmTitle.BackgroundTransparency = 1
+cmTitle.Text = "كود وفايدة السكربت"
+cmTitle.TextSize = 17
+cmTitle.TextXAlignment = Enum.TextXAlignment.Left
+cmTitle.TextTruncate = Enum.TextTruncate.AtEnd
+cmTitle.ZIndex = 12
+cmTitle.Parent = cmTop
+styleHalloween(cmTitle, true)
+
+local currentViewedCode = ""
+local currentViewedPath = ""
+
+local copyCodeBtn = Instance.new("TextButton")
+copyCodeBtn.Size = UDim2.new(0, 68, 0, 18)
+copyCodeBtn.Position = UDim2.new(1, -94, 0.5, -9)
+copyCodeBtn.BackgroundColor3 = Color3.fromRGB(48, 48, 48)
+copyCodeBtn.Text = "نسخ الكود"
+copyCodeBtn.TextSize = 13
+copyCodeBtn.ZIndex = 12
+copyCodeBtn.Parent = cmTop
+styleHalloween(copyCodeBtn, false)
+Instance.new("UICorner", copyCodeBtn).CornerRadius = UDim.new(0, 5)
+copyCodeBtn.MouseButton1Click:Connect(function()
+	if currentViewedCode ~= "" then
+		copyToClip("-- Path: " .. currentViewedPath .. "\n\n" .. currentViewedCode)
+		copyCodeBtn.Text = "تم النسخ"
+		task.delay(1, function()
+			if copyCodeBtn and copyCodeBtn.Parent then
+				copyCodeBtn.Text = "نسخ الكود"
+			end
+		end)
+	end
+end)
+
+local closeCodeBtn = Instance.new("ImageButton")
+closeCodeBtn.Size = UDim2.new(0, 18, 0, 18)
+closeCodeBtn.Position = UDim2.new(1, -21, 0.5, -9)
+closeCodeBtn.BackgroundTransparency = 1
+closeCodeBtn.Image = Icons.close
+closeCodeBtn.ImageColor3 = Color3.fromRGB(255, 90, 90)
+closeCodeBtn.ZIndex = 12
+closeCodeBtn.Parent = cmTop
+closeCodeBtn.MouseButton1Click:Connect(function()
+	codeModal.Visible = false
+end)
+
+makeDraggable(cmTop, codeModal)
+
+local purposeBox = Instance.new("TextLabel")
+purposeBox.Size = UDim2.new(1, -12, 0, 38)
+purposeBox.Position = UDim2.new(0, 6, 0, 30)
+purposeBox.BackgroundColor3 = Color3.fromRGB(24, 24, 24)
+purposeBox.BorderSizePixel = 0
+purposeBox.Text = ""
+purposeBox.TextSize = 13
+purposeBox.TextWrapped = true
+purposeBox.TextXAlignment = Enum.TextXAlignment.Left
+purposeBox.TextYAlignment = Enum.TextYAlignment.Center
+purposeBox.ZIndex = 11
+purposeBox.Parent = codeModal
+styleHalloween(purposeBox, false)
+Instance.new("UICorner", purposeBox).CornerRadius = UDim.new(0, 6)
+
+local codeScroll = Instance.new("ScrollingFrame")
+codeScroll.Size = UDim2.new(1, -12, 1, -100)
+codeScroll.Position = UDim2.new(0, 6, 0, 72)
+codeScroll.BackgroundColor3 = Color3.fromRGB(16, 16, 16)
+codeScroll.BorderSizePixel = 0
+codeScroll.ScrollBarThickness = 3
+codeScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+codeScroll.AutomaticCanvasSize = Enum.AutomaticSize.XY
+codeScroll.ZIndex = 11
+codeScroll.Parent = codeModal
+Instance.new("UICorner", codeScroll).CornerRadius = UDim.new(0, 6)
+
+local codeTextBox = Instance.new("TextBox")
+codeTextBox.Size = UDim2.new(1, -8, 1, -8)
+codeTextBox.Position = UDim2.new(0, 4, 0, 4)
+codeTextBox.BackgroundTransparency = 1
+codeTextBox.Text = ""
+codeTextBox.TextEditable = false
+codeTextBox.ClearTextOnFocus = false
+codeTextBox.MultiLine = true
+codeTextBox.TextXAlignment = Enum.TextXAlignment.Left
+codeTextBox.TextYAlignment = Enum.TextYAlignment.Top
+codeTextBox.Font = Enum.Font.Code
+codeTextBox.TextSize = 12
+codeTextBox.TextColor3 = Color3.fromRGB(220, 220, 220)
+codeTextBox.AutomaticSize = Enum.AutomaticSize.XY
+codeTextBox.ZIndex = 12
+codeTextBox.Parent = codeScroll
+
+local copyPathBarBtn = Instance.new("TextButton")
+copyPathBarBtn.Size = UDim2.new(1, -12, 0, 22)
+copyPathBarBtn.Position = UDim2.new(0, 6, 1, -26)
+copyPathBarBtn.BackgroundColor3 = Color3.fromRGB(36, 36, 36)
+copyPathBarBtn.BorderSizePixel = 0
+copyPathBarBtn.Text = "نسخ المسار"
+copyPathBarBtn.TextSize = 13
+copyPathBarBtn.ZIndex = 12
+copyPathBarBtn.Parent = codeModal
+styleHalloween(copyPathBarBtn, false)
+Instance.new("UICorner", copyPathBarBtn).CornerRadius = UDim.new(0, 5)
+copyPathBarBtn.MouseButton1Click:Connect(function()
+	if currentViewedPath ~= "" then
+		copyToClip(currentViewedPath)
+		copyPathBarBtn.Text = "تم نسخ المسار"
+		task.delay(1, function()
+			if copyPathBarBtn and copyPathBarBtn.Parent then
+				copyPathBarBtn.Text = "نسخ المسار"
+			end
+		end)
+	end
+end)
+
+local function openScriptInspector(ls)
+	local fullP = getFullPath(ls)
+	cmTitle.Text = ls.Name .. " [" .. getSourceContainerName(ls) .. "]"
+	purposeBox.Text = "الفايدة: جاري الفحص..."
+	codeTextBox.Text = "جاري استخراج الكود..."
+	currentViewedCode = ""
+	currentViewedPath = fullP
+	copyPathBarBtn.Text = "نسخ المسار"
+	codeModal.Visible = true
+
+	task.spawn(function()
+		local src, err = extractLocalScriptSource(ls)
+		local purpose = analyzeScriptPurpose(ls, src)
+		if ls and ls.Parent and codeModal.Visible then
+			purposeBox.Text = "الفايدة: " .. purpose
+			if src then
+				currentViewedCode = src
+				codeTextBox.Text = src
+			else
+				currentViewedCode = ""
+				codeTextBox.Text = err or "تعذر استخراج الكود."
+			end
+		end
+	end)
+end
+
+-- // 11. List Rendering
 local activeCat = nil
-local activeLabel = ""
-local visiblePaths = {}
+local activeTitle = ""
+local copiedList = {}
 
-local function clearRows()
-	table.clear(visiblePaths)
-	for _, c in ipairs(itemsScroll:GetChildren()) do
+local function clearResults()
+	table.clear(copiedList)
+	for _, c in ipairs(resultsScroll:GetChildren()) do
 		if c:IsA("Frame") then
 			c:Destroy()
 		end
 	end
 end
 
-local function makeSmallBtn(parent, xPos, iconId, tint, cb)
+local function makeActionIcon(parent, xPos, iconId, tint, cb)
 	local b = Instance.new("ImageButton")
 	b.Size = UDim2.new(0, 26, 0, 26)
 	b.Position = UDim2.new(1, xPos, 0.5, -13)
@@ -451,96 +705,89 @@ local function makeSmallBtn(parent, xPos, iconId, tint, cb)
 	b.MouseButton1Click:Connect(cb)
 end
 
-local function addEntryRow(inst, catKey)
-	local fullPath = getFullPath(inst)
-	table.insert(visiblePaths, fullPath)
+local function addItemRow(inst, catKey)
+	local pathStr = getFullPath(inst)
+	local locStr = getSourceContainerName(inst)
 
-	local showPreview = (catKey == "MapIcons")
-	local canFire = (catKey == "Touches" or catKey == "Clicks")
-	local leftOffset = showPreview and 38 or 6
-	local rightSpace = canFire and 64 or 34
+	if catKey == "LocalScripts" then
+		table.insert(copiedList, formatScriptWithPath(inst))
+	else
+		table.insert(copiedList, pathStr)
+	end
+
+	local hasExtraBtn = (catKey == "LocalScripts" or catKey == "Touches" or catKey == "Clicks")
+	local rightPad = hasExtraBtn and 64 or 34
 
 	local row = Instance.new("Frame")
 	row.Size = UDim2.new(1, -4, 0, 40)
 	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	row.BorderSizePixel = 0
-	row.Parent = itemsScroll
+	row.Parent = resultsScroll
 	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
-	applyGrayToBlack(row, 0.08)
+	applyGrayToBlackGradient(row, 0.08)
 
-	-- Show actual image preview for MapIcons instead of only icon name
-	if showPreview then
-		local imgBox = Instance.new("Frame")
-		imgBox.Size = UDim2.new(0, 28, 0, 28)
-		imgBox.Position = UDim2.new(0, 6, 0.5, -14)
-		imgBox.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
-		imgBox.BorderSizePixel = 0
-		imgBox.Parent = row
-		Instance.new("UICorner", imgBox).CornerRadius = UDim.new(0, 5)
+	local nameLbl = Instance.new("TextLabel")
+	nameLbl.Size = UDim2.new(1, -(rightPad + 12), 0, 18)
+	nameLbl.Position = UDim2.new(0, 6, 0, 2)
+	nameLbl.BackgroundTransparency = 1
+	nameLbl.Text = inst.Name .. " [" .. locStr .. "]"
+	nameLbl.TextSize = 15
+	nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+	nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	nameLbl.Parent = row
+	styleHalloween(nameLbl, false)
 
-		local previewImg = Instance.new("ImageLabel")
-		previewImg.Size = UDim2.new(1, -4, 1, -4)
-		previewImg.Position = UDim2.new(0, 2, 0, 2)
-		previewImg.BackgroundTransparency = 1
-		previewImg.ScaleType = Enum.ScaleType.Fit
-		previewImg.Image = inst.Image
-		previewImg.ImageColor3 = inst.ImageColor3
-		previewImg.Parent = imgBox
-	end
+	local pathLbl = Instance.new("TextLabel")
+	pathLbl.Size = UDim2.new(1, -(rightPad + 12), 0, 16)
+	pathLbl.Position = UDim2.new(0, 6, 0, 20)
+	pathLbl.BackgroundTransparency = 1
+	pathLbl.Text = pathStr
+	pathLbl.TextSize = 12
+	pathLbl.TextXAlignment = Enum.TextXAlignment.Left
+	pathLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	pathLbl.Font = Enum.Font.Code
+	pathLbl.TextColor3 = Color3.fromRGB(185, 185, 185)
+	pathLbl.Parent = row
 
-	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(1, -(leftOffset + rightSpace + 6), 0, 18)
-	title.Position = UDim2.new(0, leftOffset, 0, 2)
-	title.BackgroundTransparency = 1
-	title.Text = inst.Name .. " [" .. getSourceContainerName(inst) .. "]"
-	title.TextSize = 15
-	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.TextTruncate = Enum.TextTruncate.AtEnd
-	title.Parent = row
-	applyHalloweenText(title, false)
-
-	local pathTxt = Instance.new("TextLabel")
-	pathTxt.Size = UDim2.new(1, -(leftOffset + rightSpace + 6), 0, 16)
-	pathTxt.Position = UDim2.new(0, leftOffset, 0, 20)
-	pathTxt.BackgroundTransparency = 1
-	pathTxt.Text = fullPath
-	pathTxt.TextSize = 12
-	pathTxt.TextXAlignment = Enum.TextXAlignment.Left
-	pathTxt.TextTruncate = Enum.TextTruncate.AtEnd
-	pathTxt.Font = Enum.Font.Code
-	pathTxt.TextColor3 = Color3.fromRGB(185, 185, 185)
-	pathTxt.Parent = row
-
-	makeSmallBtn(row, -30, Icons.copy, Color3.fromRGB(115, 210, 255), function()
-		copyTextSafe(fullPath)
-		title.Text = "Copied: " .. inst.Name
+	makeActionIcon(row, -30, Icons.copy, Color3.fromRGB(115, 210, 255), function()
+		if catKey == "LocalScripts" then
+			copyToClip(formatScriptWithPath(inst))
+			nameLbl.Text = "Copied Code+Path: " .. inst.Name
+		else
+			copyToClip(pathStr)
+			nameLbl.Text = "Copied: " .. inst.Name
+		end
 	end)
 
-	if catKey == "Touches" then
-		makeSmallBtn(row, -59, Icons.play, Color3.fromRGB(255, 130, 35), function()
-			local ok, status = fireTouchAction(inst)
-			title.Text = (ok and "✓ " or "✗ ") .. status
+	if catKey == "LocalScripts" then
+		makeActionIcon(row, -59, Icons.view, Color3.fromRGB(255, 210, 80), function()
+			openScriptInspector(inst)
+		end)
+	elseif catKey == "Touches" then
+		makeActionIcon(row, -59, Icons.play, Color3.fromRGB(255, 130, 35), function()
+			local ok, st = triggerTouch(inst)
+			nameLbl.Text = (ok and "✓ " or "✗ ") .. st
 		end)
 	elseif catKey == "Clicks" then
-		makeSmallBtn(row, -59, Icons.play, Color3.fromRGB(110, 240, 140), function()
-			local ok, status = fireClickAction(inst)
-			title.Text = (ok and "✓ " or "✗ ") .. status
+		makeActionIcon(row, -59, Icons.play, Color3.fromRGB(110, 240, 140), function()
+			local ok, st = triggerClick(inst)
+			nameLbl.Text = (ok and "✓ " or "✗ ") .. st
 		end)
 	end
 end
 
-local function showCategory(catKey, labelName)
+local function openCategory(catKey, titleText)
 	activeCat = catKey
-	activeLabel = labelName
+	activeTitle = titleText
 	clickGuiWin.Visible = true
-	clearRows()
+	clearResults()
 
-	local q = filterBox.Text:lower()
-	local arr = Cache[catKey] or {}
-	local shown = 0
+	local q = searchBox.Text:lower()
+	local items = Cache[catKey] or {}
+	local count = 0
 
-	for i = 1, #arr do
-		local obj = arr[i]
+	for i = 1, #items do
+		local obj = items[i]
 		if obj and obj.Parent then
 			local p = getFullPath(obj)
 			local src = getSourceContainerName(obj)
@@ -549,67 +796,66 @@ local function showCategory(catKey, labelName)
 				or p:lower():find(q, 1, true)
 				or src:lower():find(q, 1, true)
 			then
-				addEntryRow(obj, catKey)
-				shown += 1
+				addItemRow(obj, catKey)
+				count += 1
 			end
 		end
 	end
 
-	cgTitle.Text = labelName .. " (" .. tostring(shown) .. ")"
+	cgTitle.Text = titleText .. " (" .. tostring(count) .. ")"
 
-	if shown == 0 then
+	if count == 0 then
 		local emptyLbl = Instance.new("TextLabel")
 		emptyLbl.Size = UDim2.new(1, 0, 0, 34)
 		emptyLbl.BackgroundTransparency = 1
 		emptyLbl.Text = isScanning and "جاري الفحص..." or "لا يوجد"
 		emptyLbl.TextSize = 16
-		emptyLbl.Parent = itemsScroll
-		applyHalloweenText(emptyLbl, false)
+		emptyLbl.Parent = resultsScroll
+		styleHalloween(emptyLbl, false)
 	end
 end
 
--- // 9. Selector Cards (Icon on Top + Name Below + Distinct Icon Color per Card)
-local SelectorCards = {
+-- // 12. Selector Cards
+local Cards = {
 	{ key = "LocalScripts", name = "Scripts", icon = Icons.localscript, color = Color3.fromRGB(90, 210, 255) },
 	{ key = "Remotes",      name = "Remotes", icon = Icons.remote,      color = Color3.fromRGB(210, 110, 255) },
 	{ key = "Touches",      name = "Touch",   icon = Icons.touch,       color = Color3.fromRGB(255, 130, 35)  },
 	{ key = "Clicks",       name = "Click",   icon = Icons.click,       color = Color3.fromRGB(110, 240, 140) },
-	{ key = "MapIcons",     name = "Icons",   icon = Icons.mapicon,     color = Color3.fromRGB(255, 215, 85)  },
 }
 
-for _, cardInfo in ipairs(SelectorCards) do
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(0, 56, 1, 0)
-	btn.BackgroundColor3 = Color3.fromRGB(44, 44, 48)
-	btn.BorderSizePixel = 0
-	btn.Text = ""
-	btn.Parent = cardsRow
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+for _, info in ipairs(Cards) do
+	local cardBtn = Instance.new("TextButton")
+	cardBtn.Size = UDim2.new(0, 62, 1, 0)
+	cardBtn.BackgroundColor3 = Color3.fromRGB(44, 44, 48)
+	cardBtn.BorderSizePixel = 0
+	cardBtn.Text = ""
+	cardBtn.Parent = cardsBar
+	Instance.new("UICorner", cardBtn).CornerRadius = UDim.new(0, 8)
 
 	local ic = Instance.new("ImageLabel")
 	ic.Size = UDim2.new(0, 30, 0, 30)
 	ic.Position = UDim2.new(0.5, -15, 0, 7)
 	ic.BackgroundTransparency = 1
-	ic.Image = cardInfo.icon
-	ic.ImageColor3 = cardInfo.color
-	ic.Parent = btn
+	ic.Image = info.icon
+	ic.ImageColor3 = info.color
+	ic.Parent = cardBtn
 
 	local nm = Instance.new("TextLabel")
 	nm.Size = UDim2.new(1, -2, 0, 24)
 	nm.Position = UDim2.new(0, 1, 0, 42)
 	nm.BackgroundTransparency = 1
-	nm.Text = cardInfo.name
+	nm.Text = info.name
 	nm.TextSize = 14
-	nm.Parent = btn
-	applyHalloweenText(nm, false)
+	nm.Parent = cardBtn
+	styleHalloween(nm, false)
 
-	btn.MouseButton1Click:Connect(function()
-		showCategory(cardInfo.key, cardInfo.name)
+	cardBtn.MouseButton1Click:Connect(function()
+		openCategory(info.key, info.name)
 	end)
 end
 
 copyAllBtn.MouseButton1Click:Connect(function()
-	if #visiblePaths == 0 then
+	if #copiedList == 0 then
 		copyAllBtn.Text = "فارغ"
 		task.delay(1, function()
 			if copyAllBtn and copyAllBtn.Parent then
@@ -618,31 +864,29 @@ copyAllBtn.MouseButton1Click:Connect(function()
 		end)
 		return
 	end
-	copyTextSafe(table.concat(visiblePaths, "\n"))
-	local prev = copyAllBtn.Text
-	copyAllBtn.Text = "تم (" .. tostring(#visiblePaths) .. ")"
+	copyToClip(table.concat(copiedList, "\n\n----------------------------------------\n\n"))
+	copyAllBtn.Text = "تم (" .. tostring(#copiedList) .. ")"
 	task.delay(1.2, function()
 		if copyAllBtn and copyAllBtn.Parent then
-			copyAllBtn.Text = prev
+			copyAllBtn.Text = "نسخ الكل"
 		end
 	end)
 end)
 
-filterBox:GetPropertyChangedSignal("Text"):Connect(function()
+searchBox:GetPropertyChangedSignal("Text"):Connect(function()
 	if activeCat and clickGuiWin.Visible then
-		showCategory(activeCat, activeLabel)
+		openCategory(activeCat, activeTitle)
 	end
 end)
 
-refreshBtn.MouseButton1Click:Connect(function()
-	refreshBtn.Text = "..."
-	runStrictScan(function()
-		refreshBtn.Text = "فحص"
+scanBtn.MouseButton1Click:Connect(function()
+	scanBtn.Text = "..."
+	scanStrictAsync(function()
+		scanBtn.Text = "فحص"
 		if activeCat and clickGuiWin.Visible then
-			showCategory(activeCat, activeLabel)
+			openCategory(activeCat, activeTitle)
 		end
 	end)
 end)
 
--- Run initial scan
-runStrictScan()
+scanStrictAsync()

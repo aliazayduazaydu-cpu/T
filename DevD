@@ -1,7 +1,9 @@
--- [[ ALAWI STRICT CLICKGUI - ALL SCRIPTS CODE + PATH COPY + REMOTES + TOUCH + CLICK ]]
+-- [[ ALAWI STRICT CLICKGUI - SCRIPTS + REMOTES + TOUCH + CLICK + ICONS + FILES + EVENTS ]]
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -19,6 +21,7 @@ local ReplicatedStorage = safeService("ReplicatedStorage")
 local ReplicatedFirst = safeService("ReplicatedFirst")
 local StarterPlayer = safeService("StarterPlayer")
 local Lighting = safeService("Lighting")
+local SoundService = safeService("SoundService")
 
 -- // 2. Appropriate Icons Only
 local Icons = {
@@ -26,6 +29,9 @@ local Icons = {
 	remote      = "rbxassetid://10734931596", -- remote/signal
 	touch       = "rbxassetid://10723376114", -- flame/touch
 	click       = "rbxassetid://10734898355", -- click pointer
+	icon        = "rbxassetid://10723434710", -- image/icon
+	file        = "rbxassetid://10723387563", -- file/folder
+	event       = "rbxassetid://10734923549", -- trigger/event
 	close       = "rbxassetid://10747384394", -- x
 	copy        = "rbxassetid://10709812159", -- copy
 	play        = "rbxassetid://10734923549", -- trigger
@@ -75,6 +81,26 @@ local function copyToClip(text)
 		return true
 	end
 	return false
+end
+
+local function getIconAssetId(obj)
+	if not obj then return nil end
+	local ok, val = pcall(function()
+		if obj:IsA("Decal") or obj:IsA("Texture") then
+			return obj.Texture
+		elseif obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+			return obj.Image
+		elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") then
+			return obj.Texture
+		elseif obj:IsA("Sky") then
+			return obj.SkyboxBk
+		end
+		return nil
+	end)
+	if ok and type(val) == "string" and val ~= "" then
+		return val
+	end
+	return nil
 end
 
 -- // 4. LocalScript Source Extractor + Fallback + Purpose Analyzer
@@ -220,12 +246,15 @@ local function triggerClick(clickInst)
 	return false, "No API"
 end
 
--- // 6. Strict Non-Lagging Scanner (Only Requested Types)
+-- // 6. Strict Non-Lagging Scanner (Scripts, Remotes, Touch, Click, Icons, Files)
 local Cache = {
 	LocalScripts = {},
 	Remotes = {},
 	Touches = {},
 	Clicks = {},
+	Icons = {},
+	Files = {},
+	Events = {}, -- { name = ..., path = ..., detail = ..., copyText = ... }
 }
 
 local isScanning = false
@@ -237,6 +266,7 @@ local function getScanRoots()
 		ReplicatedFirst,
 		StarterPlayer,
 		Lighting,
+		SoundService,
 		LocalPlayer:FindFirstChild("PlayerGui"),
 		LocalPlayer:FindFirstChild("Backpack"),
 		LocalPlayer.Character,
@@ -252,6 +282,21 @@ local function classifyRequested(obj)
 		return "Touches"
 	elseif obj:IsA("ClickDetector") then
 		return "Clicks"
+	elseif getIconAssetId(obj) ~= nil then
+		return "Icons"
+	elseif obj:IsA("ModuleScript")
+		or obj:IsA("Folder")
+		or obj:IsA("Configuration")
+		or obj:IsA("Animation")
+		or obj:IsA("Sound")
+		or obj:IsA("Tool")
+		or obj:IsA("StringValue")
+		or obj:IsA("ObjectValue")
+		or obj:IsA("NumberValue")
+		or obj:IsA("IntValue")
+		or obj:IsA("BoolValue")
+	then
+		return "Files"
 	end
 	return nil
 end
@@ -260,8 +305,10 @@ local function scanStrictAsync(onDone)
 	if isScanning then return end
 	isScanning = true
 
-	for _, tbl in pairs(Cache) do
-		table.clear(tbl)
+	for k, tbl in pairs(Cache) do
+		if k ~= "Events" then
+			table.clear(tbl)
+		end
 	end
 
 	local seen = setmetatable({}, {__mode = "k"})
@@ -282,7 +329,7 @@ local function scanStrictAsync(onDone)
 							end
 						end
 						budget += 1
-						if budget >= 200 then
+						if budget >= 250 then
 							budget = 0
 							task.wait()
 						end
@@ -371,8 +418,8 @@ end
 -- // 8. Initial Selector Menu
 local selectorFrame = Instance.new("Frame")
 selectorFrame.Name = "SelectorFrame"
-selectorFrame.Size = UDim2.new(0, 286, 0, 112)
-selectorFrame.Position = UDim2.new(0.5, -143, 0.14, 0)
+selectorFrame.Size = UDim2.new(0, 356, 0, 112)
+selectorFrame.Position = UDim2.new(0.5, -178, 0.12, 0)
 selectorFrame.BackgroundColor3 = Color3.fromRGB(32, 32, 35)
 selectorFrame.BorderSizePixel = 0
 selectorFrame.Active = true
@@ -409,23 +456,27 @@ end)
 
 makeDraggable(selHeader, selectorFrame)
 
-local cardsBar = Instance.new("Frame")
-cardsBar.Size = UDim2.new(1, -10, 0, 74)
-cardsBar.Position = UDim2.new(0, 5, 0, 31)
-cardsBar.BackgroundTransparency = 1
-cardsBar.Parent = selectorFrame
+local cardsScroll = Instance.new("ScrollingFrame")
+cardsScroll.Size = UDim2.new(1, -10, 0, 76)
+cardsScroll.Position = UDim2.new(0, 5, 0, 30)
+cardsScroll.BackgroundTransparency = 1
+cardsScroll.ScrollBarThickness = 2
+cardsScroll.ScrollingDirection = Enum.ScrollingDirection.X
+cardsScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+cardsScroll.AutomaticCanvasSize = Enum.AutomaticSize.X
+cardsScroll.Parent = selectorFrame
 
 local cardsList = Instance.new("UIListLayout")
 cardsList.FillDirection = Enum.FillDirection.Horizontal
-cardsList.HorizontalAlignment = Enum.HorizontalAlignment.Center
-cardsList.Padding = UDim.new(0, 6)
-cardsList.Parent = cardsBar
+cardsList.HorizontalAlignment = Enum.HorizontalAlignment.Left
+cardsList.Padding = UDim.new(0, 5)
+cardsList.Parent = cardsScroll
 
 -- // 9. Compact ClickGUI Window
 local clickGuiWin = Instance.new("Frame")
 clickGuiWin.Name = "ClickGUIWindow"
-clickGuiWin.Size = UDim2.new(0, 336, 0, 228)
-clickGuiWin.Position = UDim2.new(0.5, -168, 0.36, 0)
+clickGuiWin.Size = UDim2.new(0, 344, 0, 232)
+clickGuiWin.Position = UDim2.new(0.5, -172, 0.34, 0)
 clickGuiWin.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 clickGuiWin.BorderSizePixel = 0
 clickGuiWin.Visible = false
@@ -443,22 +494,22 @@ Instance.new("UICorner", cgBar).CornerRadius = UDim.new(0, 9)
 applyGrayToBlackGradient(cgBar, 0.1)
 
 local cgTitle = Instance.new("TextLabel")
-cgTitle.Size = UDim2.new(1, -142, 1, 0)
+cgTitle.Size = UDim2.new(1, -144, 1, 0)
 cgTitle.Position = UDim2.new(0, 10, 0, 0)
 cgTitle.BackgroundTransparency = 1
 cgTitle.Text = "قائمة"
-cgTitle.TextSize = 18
+cgTitle.TextSize = 17
 cgTitle.TextXAlignment = Enum.TextXAlignment.Left
 cgTitle.TextTruncate = Enum.TextTruncate.AtEnd
 cgTitle.Parent = cgBar
 styleHalloween(cgTitle, true)
 
 local copyAllBtn = Instance.new("TextButton")
-copyAllBtn.Size = UDim2.new(0, 62, 0, 18)
-copyAllBtn.Position = UDim2.new(1, -132, 0.5, -9)
+copyAllBtn.Size = UDim2.new(0, 64, 0, 18)
+copyAllBtn.Position = UDim2.new(1, -134, 0.5, -9)
 copyAllBtn.BackgroundColor3 = Color3.fromRGB(48, 48, 48)
 copyAllBtn.Text = "نسخ الكل"
-copyAllBtn.TextSize = 14
+copyAllBtn.TextSize = 13
 copyAllBtn.Parent = cgBar
 styleHalloween(copyAllBtn, false)
 Instance.new("UICorner", copyAllBtn).CornerRadius = UDim.new(0, 5)
@@ -468,7 +519,7 @@ scanBtn.Size = UDim2.new(0, 42, 0, 18)
 scanBtn.Position = UDim2.new(1, -66, 0.5, -9)
 scanBtn.BackgroundColor3 = Color3.fromRGB(48, 48, 48)
 scanBtn.Text = "فحص"
-scanBtn.TextSize = 14
+scanBtn.TextSize = 13
 scanBtn.Parent = cgBar
 styleHalloween(scanBtn, false)
 Instance.new("UICorner", scanBtn).CornerRadius = UDim.new(0, 5)
@@ -679,7 +730,7 @@ local function openScriptInspector(ls)
 	end)
 end
 
--- // 11. List Rendering
+-- // 11. List Rendering & Live Refresh
 local activeCat = nil
 local activeTitle = ""
 local copiedList = {}
@@ -687,7 +738,7 @@ local copiedList = {}
 local function clearResults()
 	table.clear(copiedList)
 	for _, c in ipairs(resultsScroll:GetChildren()) do
-		if c:IsA("Frame") then
+		if c:IsA("Frame") or c:IsA("TextLabel") then
 			c:Destroy()
 		end
 	end
@@ -705,15 +756,37 @@ local function makeActionIcon(parent, xPos, iconId, tint, cb)
 	b.MouseButton1Click:Connect(cb)
 end
 
-local function addItemRow(inst, catKey)
-	local pathStr = getFullPath(inst)
-	local locStr = getSourceContainerName(inst)
+local function addItemRow(entry, catKey)
+	local displayName, pathStr, subText, copyValue
 
-	if catKey == "LocalScripts" then
-		table.insert(copiedList, formatScriptWithPath(inst))
+	if catKey == "Events" then
+		displayName = entry.name .. " [" .. entry.kind .. "]"
+		pathStr = entry.path
+		subText = entry.detail .. " | " .. entry.path
+		copyValue = entry.copyText
 	else
-		table.insert(copiedList, pathStr)
+		local pathOnly = getFullPath(entry)
+		local locStr = getSourceContainerName(entry)
+		displayName = entry.Name .. " [" .. locStr .. "]"
+		pathStr = pathOnly
+
+		if catKey == "LocalScripts" then
+			subText = pathOnly
+			copyValue = formatScriptWithPath(entry)
+		elseif catKey == "Icons" then
+			local assetId = getIconAssetId(entry) or ""
+			subText = assetId .. " (" .. pathOnly .. ")"
+			copyValue = "-- Icon: " .. entry.Name .. "\n-- Path: " .. pathOnly .. "\n" .. assetId
+		elseif catKey == "Files" then
+			subText = entry.ClassName .. " • " .. pathOnly
+			copyValue = "-- File (" .. entry.ClassName .. "): " .. entry.Name .. "\n-- Path: " .. pathOnly
+		else
+			subText = pathOnly
+			copyValue = pathOnly
+		end
 	end
+
+	table.insert(copiedList, copyValue)
 
 	local hasExtraBtn = (catKey == "LocalScripts" or catKey == "Touches" or catKey == "Clicks")
 	local rightPad = hasExtraBtn and 64 or 34
@@ -730,7 +803,7 @@ local function addItemRow(inst, catKey)
 	nameLbl.Size = UDim2.new(1, -(rightPad + 12), 0, 18)
 	nameLbl.Position = UDim2.new(0, 6, 0, 2)
 	nameLbl.BackgroundTransparency = 1
-	nameLbl.Text = inst.Name .. " [" .. locStr .. "]"
+	nameLbl.Text = displayName
 	nameLbl.TextSize = 15
 	nameLbl.TextXAlignment = Enum.TextXAlignment.Left
 	nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -741,7 +814,7 @@ local function addItemRow(inst, catKey)
 	pathLbl.Size = UDim2.new(1, -(rightPad + 12), 0, 16)
 	pathLbl.Position = UDim2.new(0, 6, 0, 20)
 	pathLbl.BackgroundTransparency = 1
-	pathLbl.Text = pathStr
+	pathLbl.Text = subText
 	pathLbl.TextSize = 12
 	pathLbl.TextXAlignment = Enum.TextXAlignment.Left
 	pathLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -750,27 +823,22 @@ local function addItemRow(inst, catKey)
 	pathLbl.Parent = row
 
 	makeActionIcon(row, -30, Icons.copy, Color3.fromRGB(115, 210, 255), function()
-		if catKey == "LocalScripts" then
-			copyToClip(formatScriptWithPath(inst))
-			nameLbl.Text = "Copied Code+Path: " .. inst.Name
-		else
-			copyToClip(pathStr)
-			nameLbl.Text = "Copied: " .. inst.Name
-		end
+		copyToClip(copyValue)
+		nameLbl.Text = "Copied: " .. (catKey == "Events" and entry.name or entry.Name)
 	end)
 
 	if catKey == "LocalScripts" then
 		makeActionIcon(row, -59, Icons.view, Color3.fromRGB(255, 210, 80), function()
-			openScriptInspector(inst)
+			openScriptInspector(entry)
 		end)
 	elseif catKey == "Touches" then
 		makeActionIcon(row, -59, Icons.play, Color3.fromRGB(255, 130, 35), function()
-			local ok, st = triggerTouch(inst)
+			local ok, st = triggerTouch(entry)
 			nameLbl.Text = (ok and "✓ " or "✗ ") .. st
 		end)
 	elseif catKey == "Clicks" then
 		makeActionIcon(row, -59, Icons.play, Color3.fromRGB(110, 240, 140), function()
-			local ok, st = triggerClick(inst)
+			local ok, st = triggerClick(entry)
 			nameLbl.Text = (ok and "✓ " or "✗ ") .. st
 		end)
 	end
@@ -786,18 +854,35 @@ local function openCategory(catKey, titleText)
 	local items = Cache[catKey] or {}
 	local count = 0
 
-	for i = 1, #items do
-		local obj = items[i]
-		if obj and obj.Parent then
-			local p = getFullPath(obj)
-			local src = getSourceContainerName(obj)
+	if catKey == "Events" then
+		for i = 1, #items do
+			local ev = items[i]
 			if q == ""
-				or obj.Name:lower():find(q, 1, true)
-				or p:lower():find(q, 1, true)
-				or src:lower():find(q, 1, true)
+				or ev.name:lower():find(q, 1, true)
+				or ev.path:lower():find(q, 1, true)
+				or ev.kind:lower():find(q, 1, true)
+				or ev.detail:lower():find(q, 1, true)
 			then
-				addItemRow(obj, catKey)
+				addItemRow(ev, catKey)
 				count += 1
+			end
+		end
+	else
+		for i = 1, #items do
+			local obj = items[i]
+			if obj and obj.Parent then
+				local p = getFullPath(obj)
+				local src = getSourceContainerName(obj)
+				local extra = (catKey == "Icons" and (getIconAssetId(obj) or "")) or obj.ClassName
+				if q == ""
+					or obj.Name:lower():find(q, 1, true)
+					or p:lower():find(q, 1, true)
+					or src:lower():find(q, 1, true)
+					or extra:lower():find(q, 1, true)
+				then
+					addItemRow(obj, catKey)
+					count += 1
+				end
 			end
 		end
 	end
@@ -808,44 +893,161 @@ local function openCategory(catKey, titleText)
 		local emptyLbl = Instance.new("TextLabel")
 		emptyLbl.Size = UDim2.new(1, 0, 0, 34)
 		emptyLbl.BackgroundTransparency = 1
-		emptyLbl.Text = isScanning and "جاري الفحص..." or "لا يوجد"
+		emptyLbl.Text = (catKey ~= "Events" and isScanning) and "جاري الفحص..." or "لا يوجد"
 		emptyLbl.TextSize = 16
 		emptyLbl.Parent = resultsScroll
 		styleHalloween(emptyLbl, false)
 	end
 end
 
--- // 12. Selector Cards
+-- // 12. Activation & Press Listener ("Events" Category)
+local lastEventSig = ""
+local lastEventTime = 0
+
+local function recordActivationEvent(kind, obj, detail)
+	if not obj or obj:IsDescendantOf(screenGui) then return end
+	local nameStr = obj.Name
+	local pathStr = getFullPath(obj)
+	local detailStr = detail or kind
+	local sig = kind .. "|" .. pathStr .. "|" .. detailStr
+	local now = os.clock()
+
+	if sig == lastEventSig and (now - lastEventTime) < 0.25 then
+		return
+	end
+	lastEventSig = sig
+	lastEventTime = now
+
+	table.insert(Cache.Events, 1, {
+		name = nameStr,
+		kind = kind,
+		path = pathStr,
+		detail = detailStr,
+		copyText = string.format("-- Event (%s): %s\n-- Path: %s\n-- Info: %s", kind, nameStr, pathStr, detailStr),
+	})
+
+	if #Cache.Events > 250 then
+		table.remove(Cache.Events)
+	end
+
+	if activeCat == "Events" and clickGuiWin.Visible then
+		openCategory("Events", "Events")
+	end
+end
+
+local hookedObjects = setmetatable({}, {__mode = "k"})
+
+local function hookInteractiveObject(obj)
+	if not obj or hookedObjects[obj] then return end
+	hookedObjects[obj] = true
+
+	if obj:IsA("TextButton") or obj:IsA("ImageButton") then
+		pcall(function()
+			obj.Activated:Connect(function()
+				recordActivationEvent("UI Press", obj, "Button Activated")
+			end)
+		end)
+	elseif obj:IsA("Tool") then
+		pcall(function()
+			obj.Activated:Connect(function()
+				recordActivationEvent("Tool Active", obj, "Tool Activated")
+			end)
+		end)
+	elseif obj:IsA("ClickDetector") then
+		pcall(function()
+			obj.MouseClick:Connect(function(plr)
+				if not plr or plr == LocalPlayer then
+					recordActivationEvent("Click", obj, "ClickDetector Fired")
+				end
+			end)
+		end)
+	elseif obj:IsA("BasePart") then
+		pcall(function()
+			obj.Touched:Connect(function(hit)
+				local char = LocalPlayer.Character
+				if char and hit and hit:IsDescendantOf(char) then
+					recordActivationEvent("Touch", obj, "Touched by " .. hit.Name)
+				end
+			end)
+		end)
+	end
+end
+
+for _, root in ipairs({Workspace, LocalPlayer:FindFirstChild("PlayerGui"), LocalPlayer:FindFirstChild("Backpack"), LocalPlayer.Character}) do
+	if root then
+		pcall(function()
+			for _, d in ipairs(root:GetDescendants()) do
+				hookInteractiveObject(d)
+			end
+			root.DescendantAdded:Connect(function(d)
+				hookInteractiveObject(d)
+			end)
+		end)
+	end
+end
+
+pcall(function()
+	ProximityPromptService.PromptTriggered:Connect(function(prompt, plr)
+		if not plr or plr == LocalPlayer then
+			recordActivationEvent("Prompt", prompt, "Prompt Triggered")
+		end
+	end)
+end)
+
+pcall(function()
+	UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		if gameProcessed then return end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			local pos = input.Position
+			local ok, objs = pcall(function()
+				return LocalPlayer:WaitForChild("PlayerGui"):GetGuiObjectsAtPosition(pos.X, pos.Y)
+			end)
+			if ok and objs then
+				for _, g in ipairs(objs) do
+					if not g:IsDescendantOf(screenGui) and (g:IsA("TextButton") or g:IsA("ImageButton")) then
+						recordActivationEvent("Press", g, string.format("At (%.0f, %.0f)", pos.X, pos.Y))
+						break
+					end
+				end
+			end
+		end
+	end)
+end)
+
+-- // 13. Selector Cards
 local Cards = {
 	{ key = "LocalScripts", name = "Scripts", icon = Icons.localscript, color = Color3.fromRGB(90, 210, 255) },
 	{ key = "Remotes",      name = "Remotes", icon = Icons.remote,      color = Color3.fromRGB(210, 110, 255) },
 	{ key = "Touches",      name = "Touch",   icon = Icons.touch,       color = Color3.fromRGB(255, 130, 35)  },
 	{ key = "Clicks",       name = "Click",   icon = Icons.click,       color = Color3.fromRGB(110, 240, 140) },
+	{ key = "Icons",        name = "Icons",   icon = Icons.icon,        color = Color3.fromRGB(255, 200, 75)  },
+	{ key = "Files",        name = "Files",   icon = Icons.file,        color = Color3.fromRGB(120, 235, 200) },
+	{ key = "Events",       name = "Events",  icon = Icons.event,       color = Color3.fromRGB(255, 105, 135) },
 }
 
 for _, info in ipairs(Cards) do
 	local cardBtn = Instance.new("TextButton")
-	cardBtn.Size = UDim2.new(0, 62, 1, 0)
+	cardBtn.Size = UDim2.new(0, 56, 1, -2)
 	cardBtn.BackgroundColor3 = Color3.fromRGB(44, 44, 48)
 	cardBtn.BorderSizePixel = 0
 	cardBtn.Text = ""
-	cardBtn.Parent = cardsBar
+	cardBtn.Parent = cardsScroll
 	Instance.new("UICorner", cardBtn).CornerRadius = UDim.new(0, 8)
 
 	local ic = Instance.new("ImageLabel")
-	ic.Size = UDim2.new(0, 30, 0, 30)
-	ic.Position = UDim2.new(0.5, -15, 0, 7)
+	ic.Size = UDim2.new(0, 28, 0, 28)
+	ic.Position = UDim2.new(0.5, -14, 0, 6)
 	ic.BackgroundTransparency = 1
 	ic.Image = info.icon
 	ic.ImageColor3 = info.color
 	ic.Parent = cardBtn
 
 	local nm = Instance.new("TextLabel")
-	nm.Size = UDim2.new(1, -2, 0, 24)
-	nm.Position = UDim2.new(0, 1, 0, 42)
+	nm.Size = UDim2.new(1, -2, 0, 22)
+	nm.Position = UDim2.new(0, 1, 0, 40)
 	nm.BackgroundTransparency = 1
 	nm.Text = info.name
-	nm.TextSize = 14
+	nm.TextSize = 13
 	nm.Parent = cardBtn
 	styleHalloween(nm, false)
 

@@ -1,41 +1,42 @@
---// RETRO HACKER GUI EXTRACTOR & PREVIEWER (NO-GREEN EDITION / LOCAL ONLY)
---// Copies UI structure, layout, visuals, and icons WITHOUT scripts or remotes.
+--// FULL UNABBREVIATED RETRO HACKER GUI DUMPER & EXPLICIT LOCALSCRIPT BUILDER
+--// NO SHORTHAND LOOPS / NO GAME LOGIC / NO GREEN THEME / ANTI-LAG CHUNKED ENGINE
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
---// Safely get parent container for our own UI without breaking target GUIs
-local function getSafeUiRoot()
-	local ok, coreGui = pcall(function()
+local function resolveSafeContainer()
+	local okCore, coreGui = pcall(function()
 		return game:GetService("CoreGui")
 	end)
-	if ok and coreGui then
-		local testOk = pcall(function()
-			local f = Instance.new("Folder")
-			f.Name = "__Probe"
-			f.Parent = coreGui
-			f:Destroy()
+	if okCore and coreGui then
+		local okWrite = pcall(function()
+			local probeFolder = Instance.new("Folder")
+			probeFolder.Name = "__RetroProbeFolder"
+			probeFolder.Parent = coreGui
+			probeFolder.Destroy(probeFolder)
 		end)
-		if testOk then
+		if okWrite then
 			return coreGui
 		end
 	end
 	return PlayerGui
 end
 
-local UiRoot = getSafeUiRoot()
+local SafeUiContainer = resolveSafeContainer()
 
---// Cleanup previous instance if re-executed
-if UiRoot:FindFirstChild("RetroHexExtractor_UI") then
-	UiRoot.RetroHexExtractor_UI:Destroy()
+if SafeUiContainer:FindFirstChild("RetroFullDumperGui") then
+	SafeUiContainer.RetroFullDumperGui:Destroy()
 end
 
---// Allowed UI / Layout / Visual classes (Strictly NO scripts, remotes, or game logic)
-local ALLOWED_CLASSES = {
+if SafeUiContainer:FindFirstChild("RetroFullMountedStage") then
+	SafeUiContainer.RetroFullMountedStage:Destroy()
+end
+
+--// Strictly visual & UI layout classes ONLY (zero scripts, remotes, or game mechanics)
+local ALLOWED_VISUAL_CLASSES = {
 	ScreenGui = true,
 	Frame = true,
 	ScrollingFrame = true,
@@ -57,653 +58,1014 @@ local ALLOWED_CLASSES = {
 	UISizeConstraint = true,
 	UITextSizeConstraint = true,
 	UIFlexItem = true,
-	Folder = true,
 }
 
---// Anti-Lag Clone Builder (Processes descendants in throttled chunks)
-local function cloneVisualTreeAsync(sourceRoot, onProgress)
-	if not sourceRoot or not ALLOWED_CLASSES[sourceRoot.ClassName] then
+local function formatLuaLiteral(value)
+	local valueType = typeof(value)
+	if valueType == "string" then
+		return string.format("%q", value)
+	elseif valueType == "number" then
+		if value ~= value or value == math.huge or value == -math.huge then
+			return "0"
+		end
+		return string.format("%.6g", value)
+	elseif valueType == "boolean" then
+		return value and "true" or "false"
+	elseif valueType == "Color3" then
+		return string.format(
+			"Color3.fromRGB(%d, %d, %d)",
+			math.clamp(math.round(value.R * 255), 0, 255),
+			math.clamp(math.round(value.G * 255), 0, 255),
+			math.clamp(math.round(value.B * 255), 0, 255)
+		)
+	elseif valueType == "UDim2" then
+		return string.format(
+			"UDim2.new(%.6g, %d, %.6g, %d)",
+			value.X.Scale,
+			math.round(value.X.Offset),
+			value.Y.Scale,
+			math.round(value.Y.Offset)
+		)
+	elseif valueType == "UDim" then
+		return string.format("UDim.new(%.6g, %d)", value.Scale, math.round(value.Offset))
+	elseif valueType == "Vector2" then
+		return string.format("Vector2.new(%.6g, %.6g)", value.X, value.Y)
+	elseif valueType == "ColorSequence" then
+		local keypointsText = {}
+		for idx, kp in ipairs(value.Keypoints) do
+			table.insert(
+				keypointsText,
+				string.format(
+					"ColorSequenceKeypoint.new(%.6g, Color3.fromRGB(%d, %d, %d))",
+					kp.Time,
+					math.clamp(math.round(kp.Value.R * 255), 0, 255),
+					math.clamp(math.round(kp.Value.G * 255), 0, 255),
+					math.clamp(math.round(kp.Value.B * 255), 0, 255)
+				)
+			)
+			if idx % 15 == 0 then
+				task.wait()
+			end
+		end
+		return "ColorSequence.new({ " .. table.concat(keypointsText, ", ") .. " })"
+	elseif valueType == "NumberSequence" then
+		local keypointsText = {}
+		for idx, kp in ipairs(value.Keypoints) do
+			table.insert(
+				keypointsText,
+				string.format("NumberSequenceKeypoint.new(%.6g, %.6g, %.6g)", kp.Time, kp.Value, kp.Envelope)
+			)
+			if idx % 15 == 0 then
+				task.wait()
+			end
+		end
+		return "NumberSequence.new({ " .. table.concat(keypointsText, ", ") .. " })"
+	elseif valueType == "EnumItem" then
+		return tostring(value)
+	end
+	return nil
+end
+
+local function applySafePropertiesExplicitly(targetInst, sourceInst, forceScreenGuiDisabled)
+	if not targetInst or not sourceInst then
+		return
+	end
+
+	local function trySet(propName, getterFn)
+		local okGet, val = pcall(getterFn)
+		if okGet and val ~= nil then
+			pcall(function()
+				targetInst[propName] = val
+			end)
+		end
+	end
+
+	trySet("Name", function() return sourceInst.Name end)
+	trySet("Visible", function() return sourceInst.Visible end)
+	trySet("Active", function() return sourceInst.Active end)
+	trySet("ZIndex", function() return sourceInst.ZIndex end)
+	trySet("LayoutOrder", function() return sourceInst.LayoutOrder end)
+	trySet("Position", function() return sourceInst.Position end)
+	trySet("Size", function() return sourceInst.Size end)
+	trySet("AnchorPoint", function() return sourceInst.AnchorPoint end)
+	trySet("Rotation", function() return sourceInst.Rotation end)
+	trySet("ClipsDescendants", function() return sourceInst.ClipsDescendants end)
+
+	trySet("BackgroundColor3", function() return sourceInst.BackgroundColor3 end)
+	trySet("BackgroundTransparency", function() return sourceInst.BackgroundTransparency end)
+	trySet("BorderSizePixel", function() return sourceInst.BorderSizePixel end)
+	trySet("BorderColor3", function() return sourceInst.BorderColor3 end)
+
+	trySet("Image", function() return sourceInst.Image end)
+	trySet("ImageColor3", function() return sourceInst.ImageColor3 end)
+	trySet("ImageTransparency", function() return sourceInst.ImageTransparency end)
+	trySet("ImageRectOffset", function() return sourceInst.ImageRectOffset end)
+	trySet("ImageRectSize", function() return sourceInst.ImageRectSize end)
+	trySet("ScaleType", function() return sourceInst.ScaleType end)
+	trySet("SliceCenter", function() return sourceInst.SliceCenter end)
+	trySet("SliceScale", function() return sourceInst.SliceScale end)
+	trySet("TileSize", function() return sourceInst.TileSize end)
+
+	trySet("Text", function() return sourceInst.Text end)
+	trySet("TextColor3", function() return sourceInst.TextColor3 end)
+	trySet("TextTransparency", function() return sourceInst.TextTransparency end)
+	trySet("TextScaled", function() return sourceInst.TextScaled end)
+	trySet("TextSize", function() return sourceInst.TextSize end)
+	trySet("TextWrapped", function() return sourceInst.TextWrapped end)
+	trySet("TextXAlignment", function() return sourceInst.TextXAlignment end)
+	trySet("TextYAlignment", function() return sourceInst.TextYAlignment end)
+	trySet("Font", function() return sourceInst.Font end)
+	trySet("RichText", function() return sourceInst.RichText end)
+	trySet("LineHeight", function() return sourceInst.LineHeight end)
+	trySet("MaxVisibleGraphemes", function() return sourceInst.MaxVisibleGraphemes end)
+
+	trySet("CanvasSize", function() return sourceInst.CanvasSize end)
+	trySet("CanvasPosition", function() return sourceInst.CanvasPosition end)
+	trySet("ScrollBarThickness", function() return sourceInst.ScrollBarThickness end)
+	trySet("ScrollBarImageColor3", function() return sourceInst.ScrollBarImageColor3 end)
+	trySet("ScrollBarImageTransparency", function() return sourceInst.ScrollBarImageTransparency end)
+	trySet("ScrollingDirection", function() return sourceInst.ScrollingDirection end)
+	trySet("AutomaticCanvasSize", function() return sourceInst.AutomaticCanvasSize end)
+	trySet("ElasticBehavior", function() return sourceInst.ElasticBehavior end)
+
+	trySet("Color", function() return sourceInst.Color end)
+	trySet("Offset", function() return sourceInst.Offset end)
+	trySet("Transparency", function() return sourceInst.Transparency end)
+	trySet("Enabled", function()
+		if sourceInst:IsA("ScreenGui") and forceScreenGuiDisabled then
+			return false
+		end
+		return sourceInst.Enabled
+	end)
+
+	trySet("Thickness", function() return sourceInst.Thickness end)
+	trySet("ApplyStrokeMode", function() return sourceInst.ApplyStrokeMode end)
+	trySet("LineJoinMode", function() return sourceInst.LineJoinMode end)
+
+	trySet("PaddingTop", function() return sourceInst.PaddingTop end)
+	trySet("PaddingBottom", function() return sourceInst.PaddingBottom end)
+	trySet("PaddingLeft", function() return sourceInst.PaddingLeft end)
+	trySet("PaddingRight", function() return sourceInst.PaddingRight end)
+
+	trySet("FillDirection", function() return sourceInst.FillDirection end)
+	trySet("HorizontalAlignment", function() return sourceInst.HorizontalAlignment end)
+	trySet("VerticalAlignment", function() return sourceInst.VerticalAlignment end)
+	trySet("SortOrder", function() return sourceInst.SortOrder end)
+	trySet("Padding", function() return sourceInst.Padding end)
+	trySet("CellPadding", function() return sourceInst.CellPadding end)
+	trySet("CellSize", function() return sourceInst.CellSize end)
+	trySet("StartCorner", function() return sourceInst.StartCorner end)
+	trySet("FillDirectionMaxCells", function() return sourceInst.FillDirectionMaxCells end)
+
+	trySet("AspectRatio", function() return sourceInst.AspectRatio end)
+	trySet("AspectType", function() return sourceInst.AspectType end)
+	trySet("DominantAxis", function() return sourceInst.DominantAxis end)
+	trySet("MinSize", function() return sourceInst.MinSize end)
+	trySet("MaxSize", function() return sourceInst.MaxSize end)
+	trySet("MinTextSize", function() return sourceInst.MinTextSize end)
+	trySet("MaxTextSize", function() return sourceInst.MaxTextSize end)
+
+	if targetInst:IsA("ScreenGui") then
+		targetInst.ResetOnSpawn = false
+		if forceScreenGuiDisabled then
+			targetInst.Enabled = false
+		end
+	end
+end
+
+--// Anti-Lag Deep Visual Clone (Processes descendants in small slices so device never freezes)
+local function cloneVisualHierarchyAntiLag(sourceRoot, onProgressCallback)
+	if not sourceRoot or not ALLOWED_VISUAL_CLASSES[sourceRoot.ClassName] then
 		return nil
 	end
 
-	local function createSafeSingle(src)
-		if not ALLOWED_CLASSES[src.ClassName] then
-			return nil
+	local okRoot, rootCopy = pcall(function()
+		return Instance.new(sourceRoot.ClassName)
+	end)
+	if not okRoot or not rootCopy then
+		return nil
+	end
+
+	applySafePropertiesExplicitly(rootCopy, sourceRoot, true)
+
+	local workQueue = {}
+	for _, directChild in ipairs(sourceRoot:GetChildren()) do
+		if ALLOWED_VISUAL_CLASSES[directChild.ClassName] then
+			table.insert(workQueue, {
+				src = directChild,
+				parentCopy = rootCopy,
+			})
 		end
-		local ok, inst = pcall(function()
-			local c = Instance.new(src.ClassName)
-			for _, prop in ipairs({
-				"Name", "Visible", "Active", "ZIndex", "LayoutOrder",
-				"Position", "Size", "AnchorPoint", "Rotation", "ClipsDescendants",
-				"BackgroundColor3", "BackgroundTransparency", "BorderSizePixel", "BorderColor3",
-				"Image", "ImageColor3", "ImageTransparency", "ImageRectOffset", "ImageRectSize", "ScaleType", "SliceCenter",
-				"Text", "TextColor3", "TextTransparency", "TextScaled", "TextSize", "TextWrapped",
-				"TextXAlignment", "TextYAlignment", "Font", "FontFace", "RichText",
-				"CanvasSize", "ScrollBarThickness", "ScrollingDirection", "AutomaticCanvasSize",
-				"Color", "Offset", "Transparency", "Enabled",
-				"Thickness", "ApplyStrokeMode", "LineJoinMode",
-				"PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight",
-				"FillDirection", "HorizontalAlignment", "VerticalAlignment", "SortOrder", "Padding",
-				"CellPadding", "CellSize", "StartCorner", "FillDirectionMaxCells",
-				"AspectRatio", "AspectType", "DominantAxis",
-				"MinSize", "MaxSize", "MinTextSize", "MaxTextSize",
-			}) do
-				pcall(function()
-					c[prop] = src[prop]
+	end
+
+	local cursor = 1
+	local maxItemsPerFrame = 18
+
+	while cursor <= #workQueue do
+		local batchCount = 0
+		while cursor <= #workQueue and batchCount < maxItemsPerFrame do
+			local job = workQueue[cursor]
+			cursor += 1
+			batchCount += 1
+
+			local srcNode = job.src
+			local dstParent = job.parentCopy
+
+			if srcNode and srcNode.Parent and dstParent and dstParent.Parent then
+				local okMake, childCopy = pcall(function()
+					return Instance.new(srcNode.ClassName)
 				end)
-			end
+				if okMake and childCopy then
+					applySafePropertiesExplicitly(childCopy, srcNode, true)
+					childCopy.Parent = dstParent
 
-			-- If cloning a top-level ScreenGui, keep it disabled until user clicks LOAD
-			if c:IsA("ScreenGui") then
-				c.Enabled = false
-				c.ResetOnSpawn = false
-			end
-			return c
-		end)
-		return ok and inst or nil
-	end
-
-	local rootClone = createSafeSingle(sourceRoot)
-	if not rootClone then
-		return nil
-	end
-
-	-- Queue pairs of {sourceInstance, parentClone}
-	local queue = {}
-	for _, child in ipairs(sourceRoot:GetChildren()) do
-		if ALLOWED_CLASSES[child.ClassName] then
-			table.insert(queue, { child, rootClone })
-		end
-	end
-
-	local index = 1
-	local budgetPerStep = 25 -- Anti-lag batch cap per yield
-
-	while index <= #queue do
-		local processedThisStep = 0
-		while index <= #queue and processedThisStep < budgetPerStep do
-			local item = queue[index]
-			index += 1
-			processedThisStep += 1
-
-			local srcChild, parentCl = item[1], item[2]
-			if srcChild and srcChild.Parent and parentCl and parentCl.Parent then
-				local childClone = createSafeSingle(srcChild)
-				if childClone then
-					childClone.Parent = parentCl
-					for _, grandChild in ipairs(srcChild:GetChildren()) do
-						if ALLOWED_CLASSES[grandChild.ClassName] then
-							table.insert(queue, { grandChild, childClone })
+					for _, grandChild in ipairs(srcNode:GetChildren()) do
+						if ALLOWED_VISUAL_CLASSES[grandChild.ClassName] then
+							table.insert(workQueue, {
+								src = grandChild,
+								parentCopy = childCopy,
+							})
 						end
 					end
 				end
 			end
 		end
 
-		if onProgress and #queue > 0 then
-			onProgress(math.clamp(index / #queue, 0, 1), index, #queue)
+		if onProgressCallback and #workQueue > 0 then
+			local pct = math.clamp(math.floor((cursor / #workQueue) * 100), 0, 100)
+			onProgressCallback(pct, cursor, #workQueue)
 		end
 
-		if index <= #queue then
-			task.wait() -- Yield to prevent frame freeze / lag
+		if cursor <= #workQueue then
+			task.wait()
 		end
 	end
 
-	return rootClone
+	return rootCopy
 end
 
---// Walk up to nearest ScreenGui or top GuiObject
-local function findOwningMenuOrPart(guiObj)
-	if not guiObj or not guiObj:IsA("GuiObject") then
-		return nil, nil
-	end
-	local current = guiObj
-	local topGuiObject = guiObj
-	while current.Parent do
-		if current.Parent:IsA("GuiObject") then
-			topGuiObject = current.Parent
-			current = current.Parent
-		elseif current.Parent:IsA("ScreenGui") then
-			return current.Parent, topGuiObject
-		else
-			break
-		end
-	end
-	return topGuiObject, topGuiObject
-end
+--// Generates a FULL UNABBREVIATED LocalScript where every single UI element & property is written explicitly
+local function generateFullExplicitLocalScript(rootVisualNode, onProgressCallback)
+	local outLines = {
+		"--// FULL UNABBREVIATED GENERATED LOCAL SCRIPT (NO GAME LOGIC / NO SHORTHAND)",
+		"--// EVERY INSTANCE AND PROPERTY IS WRITTEN OUT IN FULL.",
+		"",
+		"local Players = game:GetService(\"Players\")",
+		"local LocalPlayer = Players.LocalPlayer",
+		"local PlayerGui = LocalPlayer:WaitForChild(\"PlayerGui\")",
+		"",
+		"task.wait(0.1)",
+		"",
+	}
 
---// Gather candidate GUIs from PlayerGui (excluding our own extractor UI)
-local function scanGameGuis()
-	local results = {}
-	for _, sg in ipairs(PlayerGui:GetChildren()) do
-		if sg.Name ~= "RetroHexExtractor_UI" and sg:IsA("ScreenGui") then
-			table.insert(results, {
-				ref = sg,
-				name = sg.Name,
-				kind = "MENU [ScreenGui]",
-				descendants = #sg:GetDescendants(),
-			})
+	local allNodes = {}
+	local function collectNodes(node, parentVarName)
+		if not ALLOWED_VISUAL_CLASSES[node.ClassName] then
+			return
+		end
+		table.insert(allNodes, {
+			instance = node,
+			parentVar = parentVarName,
+		})
+		for _, child in ipairs(node:GetChildren()) do
+			collectNodes(child, "__PLACEHOLDER__")
 		end
 	end
-	return results
+
+	-- Assign explicit variable names first so every child knows its exact parent variable name
+	local varCounter = 0
+	local orderedJobs = {}
+
+	local function assignVarsRecursive(node, parentExpr)
+		if not ALLOWED_VISUAL_CLASSES[node.ClassName] then
+			return
+		end
+		varCounter += 1
+		local varName = string.format("UiNode_%04d", varCounter)
+		table.insert(orderedJobs, {
+			node = node,
+			varName = varName,
+			parentExpr = parentExpr,
+		})
+		for _, child in ipairs(node:GetChildren()) do
+			assignVarsRecursive(child, varName)
+		end
+	end
+
+	local initialParentExpr = "PlayerGui"
+	local createdWrapperScreenGui = false
+
+	if not rootVisualNode:IsA("ScreenGui") then
+		createdWrapperScreenGui = true
+		table.insert(outLines, "local ExtractedMenuContainer = Instance.new(\"ScreenGui\")")
+		table.insert(outLines, string.format("ExtractedMenuContainer.Name = %q", "Dumped_" .. rootVisualNode.Name))
+		table.insert(outLines, "ExtractedMenuContainer.ResetOnSpawn = false")
+		table.insert(outLines, "ExtractedMenuContainer.IgnoreGuiInset = true")
+		table.insert(outLines, "ExtractedMenuContainer.Enabled = true")
+		table.insert(outLines, "ExtractedMenuContainer.Parent = PlayerGui")
+		table.insert(outLines, "")
+		initialParentExpr = "ExtractedMenuContainer"
+	end
+
+	assignVarsRecursive(rootVisualNode, initialParentExpr)
+
+	local explicitPropertyList = {
+		"Name", "Visible", "Active", "ZIndex", "LayoutOrder",
+		"Position", "Size", "AnchorPoint", "Rotation", "ClipsDescendants",
+		"BackgroundColor3", "BackgroundTransparency", "BorderSizePixel", "BorderColor3",
+		"Image", "ImageColor3", "ImageTransparency", "ImageRectOffset", "ImageRectSize",
+		"ScaleType", "SliceCenter", "SliceScale", "TileSize",
+		"Text", "TextColor3", "TextTransparency", "TextScaled", "TextSize",
+		"TextWrapped", "TextXAlignment", "TextYAlignment", "Font", "RichText",
+		"LineHeight", "MaxVisibleGraphemes",
+		"CanvasSize", "CanvasPosition", "ScrollBarThickness",
+		"ScrollBarImageColor3", "ScrollBarImageTransparency",
+		"ScrollingDirection", "AutomaticCanvasSize", "ElasticBehavior",
+		"Color", "Offset", "Transparency", "Enabled",
+		"Thickness", "ApplyStrokeMode", "LineJoinMode",
+		"PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight",
+		"FillDirection", "HorizontalAlignment", "VerticalAlignment",
+		"SortOrder", "Padding", "CellPadding", "CellSize",
+		"StartCorner", "FillDirectionMaxCells",
+		"AspectRatio", "AspectType", "DominantAxis",
+		"MinSize", "MaxSize", "MinTextSize", "MaxTextSize",
+	}
+
+	local totalJobs = #orderedJobs
+	for idx, job in ipairs(orderedJobs) do
+		local inst = job.node
+		local vName = job.varName
+		local pExpr = job.parentExpr
+
+		table.insert(outLines, string.format("-- [ITEM %d / %d] %s (%s)", idx, totalJobs, inst.Name, inst.ClassName))
+		table.insert(outLines, string.format("local %s = Instance.new(%q)", vName, inst.ClassName))
+
+		for _, propName in ipairs(explicitPropertyList) do
+			local okGet, rawVal = pcall(function()
+				return inst[propName]
+			end)
+			if okGet and rawVal ~= nil then
+				if inst:IsA("ScreenGui") and propName == "Enabled" then
+					table.insert(outLines, string.format("pcall(function() %s.Enabled = true end)", vName))
+				elseif inst:IsA("ScreenGui") and propName == "ResetOnSpawn" then
+					table.insert(outLines, string.format("pcall(function() %s.ResetOnSpawn = false end)", vName))
+				else
+					local lit = formatLuaLiteral(rawVal)
+					if lit ~= nil then
+						table.insert(outLines, string.format("pcall(function() %s.%s = %s end)", vName, propName, lit))
+					end
+				end
+			end
+		end
+
+		if inst:IsA("ScreenGui") then
+			table.insert(outLines, string.format("pcall(function() %s.ResetOnSpawn = false end)", vName))
+			table.insert(outLines, string.format("pcall(function() %s.Enabled = true end)", vName))
+		end
+
+		table.insert(outLines, string.format("%s.Parent = %s", vName, pExpr))
+		table.insert(outLines, "")
+
+		if onProgressCallback and totalJobs > 0 then
+			onProgressCallback(math.clamp(math.floor((idx / totalJobs) * 100), 0, 100), idx, totalJobs)
+		end
+
+		if idx % 15 == 0 then
+			task.wait()
+		end
+	end
+
+	if createdWrapperScreenGui then
+		table.insert(outLines, "--// ROOT WRAPPER COMPLETED")
+	end
+
+	return table.concat(outLines, "\n")
 end
 
 --// =========================================================================
---// RETRO HACKER UI (NON-GREEN STYLING: CHARCOAL / ASH / CRIMSON / AMBER + ASCII)
+--// ULTRA OLD-SCHOOL HACKER PALETTE (NO GREEN / SHARP SQUARES / RAW ASCII)
 --// =========================================================================
-local THEME = {
-	bgMain = Color3.fromRGB(16, 16, 19),
-	bgPanel = Color3.fromRGB(24, 24, 29),
-	bgItem = Color3.fromRGB(32, 32, 39),
-	border = Color3.fromRGB(78, 78, 90),
-	accentCrimson = Color3.fromRGB(188, 54, 68),
-	accentAmber = Color3.fromRGB(214, 152, 58),
-	textPrimary = Color3.fromRGB(228, 228, 234),
-	textMuted = Color3.fromRGB(145, 145, 160),
+local PALETTE = {
+	bgDeep = Color3.fromRGB(14, 14, 17),
+	bgPanel = Color3.fromRGB(22, 22, 27),
+	bgCard = Color3.fromRGB(32, 32, 39),
+	borderAsh = Color3.fromRGB(108, 108, 122),
+	accentCrimson = Color3.fromRGB(196, 52, 64),
+	accentAmber = Color3.fromRGB(220, 156, 52),
+	textBright = Color3.fromRGB(238, 238, 244),
+	textDim = Color3.fromRGB(150, 150, 166),
 }
 
-local MainScreenGui = Instance.new("ScreenGui")
-MainScreenGui.Name = "RetroHexExtractor_UI"
-MainScreenGui.ResetOnSpawn = false
-MainScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-MainScreenGui.IgnoreGuiInset = true
-MainScreenGui.Parent = UiRoot
+local MainGui = Instance.new("ScreenGui")
+MainGui.Name = "RetroFullDumperGui"
+MainGui.ResetOnSpawn = false
+MainGui.IgnoreGuiInset = true
+MainGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+MainGui.Parent = SafeUiContainer
 
-local LoadedPreviewContainer = Instance.new("ScreenGui")
-LoadedPreviewContainer.Name = "RetroHexExtractor_LoadedStage"
-LoadedPreviewContainer.ResetOnSpawn = false
-LoadedPreviewContainer.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-LoadedPreviewContainer.IgnoreGuiInset = true
-LoadedPreviewContainer.Enabled = true
-LoadedPreviewContainer.Parent = UiRoot
+local StageGui = Instance.new("ScreenGui")
+StageGui.Name = "RetroFullMountedStage"
+StageGui.ResetOnSpawn = false
+StageGui.IgnoreGuiInset = true
+StageGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+StageGui.Enabled = true
+StageGui.Parent = SafeUiContainer
 
-local function applyRetroFrameStyle(frame, strokeColor)
-	frame.BackgroundColor3 = THEME.bgPanel
-	frame.BorderSizePixel = 2
-	frame.BorderColor3 = strokeColor or THEME.border
-	local pad = Instance.new("UIPadding")
-	pad.PaddingTop = UDim.new(0, 6)
-	pad.PaddingBottom = UDim.new(0, 6)
-	pad.PaddingLeft = UDim.new(0, 8)
-	pad.PaddingRight = UDim.new(0, 8)
-	pad.Parent = frame
-end
+local ToggleButton = Instance.new("TextButton")
+ToggleButton.Name = "ToggleButton"
+ToggleButton.Size = UDim2.new(0, 96, 0, 28)
+ToggleButton.Position = UDim2.new(0, 10, 0, 44)
+ToggleButton.BackgroundColor3 = PALETTE.bgDeep
+ToggleButton.BorderSizePixel = 2
+ToggleButton.BorderColor3 = PALETTE.accentAmber
+ToggleButton.Text = "[0x00 // UI]"
+ToggleButton.TextColor3 = PALETTE.accentAmber
+ToggleButton.Font = Enum.Font.Code
+ToggleButton.TextSize = 12
+ToggleButton.Parent = MainGui
 
-local function makeRetroButton(text, bgColor, borderColor)
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(0, 110, 0, 28)
-	btn.BackgroundColor3 = bgColor or THEME.bgItem
-	btn.BorderSizePixel = 2
-	btn.BorderColor3 = borderColor or THEME.border
-	btn.Text = text
-	btn.TextColor3 = THEME.textPrimary
-	btn.Font = Enum.Font.Code
-	btn.TextSize = 12
-	btn.AutoButtonColor = true
-	return btn
-end
+local MainWindow = Instance.new("Frame")
+MainWindow.Name = "MainWindow"
+MainWindow.Size = UDim2.new(0, 470, 0, 325)
+MainWindow.Position = UDim2.new(0.5, -235, 0.5, -162)
+MainWindow.BackgroundColor3 = PALETTE.bgDeep
+MainWindow.BorderSizePixel = 2
+MainWindow.BorderColor3 = PALETTE.borderAsh
+MainWindow.Parent = MainGui
 
--- Toggle Pill (Always accessible)
-local ToggleBtn = Instance.new("TextButton")
-ToggleBtn.Name = "ToggleBtn"
-ToggleBtn.Size = UDim2.new(0, 142, 0, 30)
-ToggleBtn.Position = UDim2.new(0, 12, 0, 44)
-ToggleBtn.BackgroundColor3 = THEME.bgMain
-ToggleBtn.BorderSizePixel = 2
-ToggleBtn.BorderColor3 = THEME.accentAmber
-ToggleBtn.Text = "[ 0x01 // DUMP_UI ]"
-ToggleBtn.TextColor3 = THEME.accentAmber
-ToggleBtn.Font = Enum.Font.Code
-ToggleBtn.TextSize = 12
-ToggleBtn.Parent = MainScreenGui
+local TitleBar = Instance.new("Frame")
+TitleBar.Name = "TitleBar"
+TitleBar.Size = UDim2.new(1, 0, 0, 26)
+TitleBar.Position = UDim2.new(0, 0, 0, 0)
+TitleBar.BackgroundColor3 = PALETTE.bgPanel
+TitleBar.BorderSizePixel = 1
+TitleBar.BorderColor3 = PALETTE.borderAsh
+TitleBar.Parent = MainWindow
 
--- Main Window
-local RootWindow = Instance.new("Frame")
-RootWindow.Name = "RootWindow"
-RootWindow.Size = UDim2.new(0, 430, 0, 285)
-RootWindow.Position = UDim2.new(0.5, -215, 0.5, -142)
-RootWindow.BackgroundColor3 = THEME.bgMain
-RootWindow.BorderSizePixel = 2
-RootWindow.BorderColor3 = THEME.border
-RootWindow.Visible = true
-RootWindow.Parent = MainScreenGui
+local TitleText = Instance.new("TextLabel")
+TitleText.Size = UDim2.new(1, -100, 1, 0)
+TitleText.Position = UDim2.new(0, 8, 0, 0)
+TitleText.BackgroundTransparency = 1
+TitleText.Text = "=== RAW_UI_DUMP_V3 // FULL_UNABBREVIATED ==="
+TitleText.TextColor3 = PALETTE.textBright
+TitleText.TextXAlignment = Enum.TextXAlignment.Left
+TitleText.Font = Enum.Font.Code
+TitleText.TextSize = 11
+TitleText.Parent = TitleBar
 
--- Drag support via header
-local Header = Instance.new("Frame")
-Header.Size = UDim2.new(1, 0, 0, 26)
-Header.BackgroundColor3 = THEME.bgPanel
-Header.BorderSizePixel = 1
-Header.BorderColor3 = THEME.border
-Header.Parent = RootWindow
+local HideBtn = Instance.new("TextButton")
+HideBtn.Size = UDim2.new(0, 46, 1, 0)
+HideBtn.Position = UDim2.new(1, -94, 0, 0)
+HideBtn.BackgroundColor3 = PALETTE.bgCard
+HideBtn.BorderSizePixel = 1
+HideBtn.BorderColor3 = PALETTE.accentAmber
+HideBtn.Text = "[MIN]"
+HideBtn.TextColor3 = PALETTE.accentAmber
+HideBtn.Font = Enum.Font.Code
+HideBtn.TextSize = 11
+HideBtn.Parent = TitleBar
 
-local HeaderTitle = Instance.new("TextLabel")
-HeaderTitle.Size = UDim2.new(1, -90, 1, 0)
-HeaderTitle.Position = UDim2.new(0, 8, 0, 0)
-HeaderTitle.BackgroundTransparency = 1
-HeaderTitle.Text = "▓▓ RAW_UI_DUMP // NO-LOGIC MODE"
-HeaderTitle.TextColor3 = THEME.textPrimary
-HeaderTitle.TextXAlignment = Enum.TextXAlignment.Left
-HeaderTitle.Font = Enum.Font.Code
-HeaderTitle.TextSize = 12
-HeaderTitle.Parent = Header
+local ExitBtn = Instance.new("TextButton")
+ExitBtn.Size = UDim2.new(0, 46, 1, 0)
+ExitBtn.Position = UDim2.new(1, -46, 0, 0)
+ExitBtn.BackgroundColor3 = PALETTE.bgCard
+ExitBtn.BorderSizePixel = 1
+ExitBtn.BorderColor3 = PALETTE.accentCrimson
+ExitBtn.Text = "[DEL]"
+ExitBtn.TextColor3 = PALETTE.accentCrimson
+ExitBtn.Font = Enum.Font.Code
+ExitBtn.TextSize = 11
+ExitBtn.Parent = TitleBar
 
-local MinimizeBtn = Instance.new("TextButton")
-MinimizeBtn.Size = UDim2.new(0, 36, 1, 0)
-MinimizeBtn.Position = UDim2.new(1, -74, 0, 0)
-MinimizeBtn.BackgroundColor3 = THEME.bgItem
-MinimizeBtn.BorderSizePixel = 1
-MinimizeBtn.BorderColor3 = THEME.border
-MinimizeBtn.Text = "[ _ ]"
-MinimizeBtn.TextColor3 = THEME.accentAmber
-MinimizeBtn.Font = Enum.Font.Code
-MinimizeBtn.TextSize = 12
-MinimizeBtn.Parent = Header
-
-local CloseBtn = Instance.new("TextButton")
-CloseBtn.Size = UDim2.new(0, 36, 1, 0)
-CloseBtn.Position = UDim2.new(1, -36, 0, 0)
-CloseBtn.BackgroundColor3 = THEME.bgItem
-CloseBtn.BorderSizePixel = 1
-CloseBtn.BorderColor3 = THEME.accentCrimson
-CloseBtn.Text = "[ X ]"
-CloseBtn.TextColor3 = THEME.accentCrimson
-CloseBtn.Font = Enum.Font.Code
-CloseBtn.TextSize = 12
-CloseBtn.Parent = Header
-
--- Simple drag logic
+-- Dragging via TitleBar
 do
-	local dragging = false
-	local dragStart, startPos
-	Header.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			dragStart = input.Position
-			startPos = RootWindow.Position
+	local isDragging = false
+	local dragOrigin = nil
+	local winOrigin = nil
+
+	TitleBar.InputBegan:Connect(function(inputObj)
+		if inputObj.UserInputType == Enum.UserInputType.MouseButton1 or inputObj.UserInputType == Enum.UserInputType.Touch then
+			isDragging = true
+			dragOrigin = inputObj.Position
+			winOrigin = MainWindow.Position
 		end
 	end)
-	UserInputService.InputChanged:Connect(function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-			local delta = input.Position - dragStart
-			RootWindow.Position = UDim2.new(
-				startPos.X.Scale,
-				startPos.X.Offset + delta.X,
-				startPos.Y.Scale,
-				startPos.Y.Offset + delta.Y
+
+	UserInputService.InputChanged:Connect(function(inputObj)
+		if isDragging and (inputObj.UserInputType == Enum.UserInputType.MouseMovement or inputObj.UserInputType == Enum.UserInputType.Touch) then
+			local delta = inputObj.Position - dragOrigin
+			MainWindow.Position = UDim2.new(
+				winOrigin.X.Scale,
+				winOrigin.X.Offset + delta.X,
+				winOrigin.Y.Scale,
+				winOrigin.Y.Offset + delta.Y
 			)
 		end
 	end)
-	UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = false
+
+	UserInputService.InputEnded:Connect(function(inputObj)
+		if inputObj.UserInputType == Enum.UserInputType.MouseButton1 or inputObj.UserInputType == Enum.UserInputType.Touch then
+			isDragging = false
 		end
 	end)
 end
 
--- Top Toolbar: Tap-Select Mode + Search Box + Scan Button
-local Toolbar = Instance.new("Frame")
-Toolbar.Size = UDim2.new(1, -12, 0, 30)
-Toolbar.Position = UDim2.new(0, 6, 0, 32)
-Toolbar.BackgroundTransparency = 1
-Toolbar.Parent = RootWindow
+-- Toolbar: Tap Select + Search Input + Refresh Scan
+local ToolbarFrame = Instance.new("Frame")
+ToolbarFrame.Size = UDim2.new(1, -12, 0, 28)
+ToolbarFrame.Position = UDim2.new(0, 6, 0, 32)
+ToolbarFrame.BackgroundTransparency = 1
+ToolbarFrame.Parent = MainWindow
 
-local TapSelectBtn = makeRetroButton("> TAP: OFF", THEME.bgItem, THEME.border)
-TapSelectBtn.Size = UDim2.new(0, 105, 1, 0)
-TapSelectBtn.Position = UDim2.new(0, 0, 0, 0)
-TapSelectBtn.Parent = Toolbar
+local TapSelectButton = Instance.new("TextButton")
+TapSelectButton.Size = UDim2.new(0, 96, 1, 0)
+TapSelectButton.Position = UDim2.new(0, 0, 0, 0)
+TapSelectButton.BackgroundColor3 = PALETTE.bgCard
+TapSelectButton.BorderSizePixel = 2
+TapSelectButton.BorderColor3 = PALETTE.borderAsh
+TapSelectButton.Text = "TAP: OFF"
+TapSelectButton.TextColor3 = PALETTE.textBright
+TapSelectButton.Font = Enum.Font.Code
+TapSelectButton.TextSize = 11
+TapSelectButton.Parent = ToolbarFrame
 
-local SearchBox = Instance.new("TextBox")
-SearchBox.Size = UDim2.new(1, -182, 1, 0)
-SearchBox.Position = UDim2.new(0, 111, 0, 0)
-SearchBox.BackgroundColor3 = THEME.bgItem
-SearchBox.BorderSizePixel = 2
-SearchBox.BorderColor3 = THEME.border
-SearchBox.PlaceholderText = "// search menu or part..."
-SearchBox.PlaceholderColor3 = THEME.textMuted
-SearchBox.Text = ""
-SearchBox.TextColor3 = THEME.textPrimary
-SearchBox.Font = Enum.Font.Code
-SearchBox.TextSize = 12
-SearchBox.ClearTextOnFocus = false
-SearchBox.Parent = Toolbar
+local SearchInput = Instance.new("TextBox")
+SearchInput.Size = UDim2.new(1, -174, 1, 0)
+SearchInput.Position = UDim2.new(0, 102, 0, 0)
+SearchInput.BackgroundColor3 = PALETTE.bgPanel
+SearchInput.BorderSizePixel = 2
+SearchInput.BorderColor3 = PALETTE.borderAsh
+SearchInput.PlaceholderText = "SEARCH MENU OR PART..."
+SearchInput.PlaceholderColor3 = PALETTE.textDim
+SearchInput.Text = ""
+SearchInput.TextColor3 = PALETTE.textBright
+SearchInput.Font = Enum.Font.Code
+SearchInput.TextSize = 11
+SearchInput.ClearTextOnFocus = false
+SearchInput.Parent = ToolbarFrame
 
-local ScanBtn = makeRetroButton("[ SCAN ]", THEME.bgItem, THEME.accentAmber)
-ScanBtn.Size = UDim2.new(0, 65, 1, 0)
-ScanBtn.Position = UDim2.new(1, -65, 0, 0)
-ScanBtn.TextColor3 = THEME.accentAmber
-ScanBtn.Parent = Toolbar
+local RescanButton = Instance.new("TextButton")
+RescanButton.Size = UDim2.new(0, 66, 1, 0)
+RescanButton.Position = UDim2.new(1, -66, 0, 0)
+RescanButton.BackgroundColor3 = PALETTE.bgCard
+RescanButton.BorderSizePixel = 2
+RescanButton.BorderColor3 = PALETTE.accentAmber
+RescanButton.Text = "RESCAN"
+RescanButton.TextColor3 = PALETTE.accentAmber
+RescanButton.Font = Enum.Font.Code
+RescanButton.TextSize = 11
+RescanButton.Parent = ToolbarFrame
 
--- Left Column: Discovered Menus / Search Results
-local LeftList = Instance.new("ScrollingFrame")
-LeftList.Size = UDim2.new(0, 185, 1, -92)
-LeftList.Position = UDim2.new(0, 6, 0, 68)
-LeftList.CanvasSize = UDim2.new(0, 0, 0, 0)
-LeftList.AutomaticCanvasSize = Enum.AutomaticSize.Y
-LeftList.ScrollBarThickness = 5
-applyRetroFrameStyle(LeftList, THEME.border)
-LeftList.Parent = RootWindow
+-- Left List: Discovered Menus & Parts
+local BrowserScroll = Instance.new("ScrollingFrame")
+BrowserScroll.Size = UDim2.new(0, 194, 1, -92)
+BrowserScroll.Position = UDim2.new(0, 6, 0, 66)
+BrowserScroll.BackgroundColor3 = PALETTE.bgPanel
+BrowserScroll.BorderSizePixel = 2
+BrowserScroll.BorderColor3 = PALETTE.borderAsh
+BrowserScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+BrowserScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+BrowserScroll.ScrollBarThickness = 5
+BrowserScroll.Parent = MainWindow
 
-local LeftLayout = Instance.new("UIListLayout")
-LeftLayout.Padding = UDim.new(0, 4)
-LeftLayout.SortOrder = Enum.SortOrder.LayoutOrder
-LeftLayout.Parent = LeftList
+local BrowserLayout = Instance.new("UIListLayout")
+BrowserLayout.Padding = UDim.new(0, 3)
+BrowserLayout.SortOrder = Enum.SortOrder.LayoutOrder
+BrowserLayout.Parent = BrowserScroll
 
--- Right Column: Selected Target Inspector + Mini Preview + Load/Remove
-local RightPanel = Instance.new("Frame")
-RightPanel.Size = UDim2.new(1, -203, 1, -92)
-RightPanel.Position = UDim2.new(0, 197, 0, 68)
-applyRetroFrameStyle(RightPanel, THEME.border)
-RightPanel.Parent = RootWindow
+-- Right Pane: Target Details + Visual Preview + LOAD / REMOVE / FULL LOCAL SCRIPT
+local InspectorFrame = Instance.new("Frame")
+InspectorFrame.Size = UDim2.new(1, -212, 1, -92)
+InspectorFrame.Position = UDim2.new(0, 206, 0, 66)
+InspectorFrame.BackgroundColor3 = PALETTE.bgPanel
+InspectorFrame.BorderSizePixel = 2
+InspectorFrame.BorderColor3 = PALETTE.borderAsh
+InspectorFrame.Parent = MainWindow
 
-local InfoLabel = Instance.new("TextLabel")
-InfoLabel.Size = UDim2.new(1, 0, 0, 38)
-InfoLabel.BackgroundTransparency = 1
-InfoLabel.Text = "TARGET: [NONE]\nSELECT A MENU OR TAP ON SCREEN"
-InfoLabel.TextColor3 = THEME.textPrimary
-InfoLabel.TextXAlignment = Enum.TextXAlignment.Left
-InfoLabel.TextYAlignment = Enum.TextYAlignment.Top
-InfoLabel.TextWrapped = true
-InfoLabel.Font = Enum.Font.Code
-InfoLabel.TextSize = 11
-InfoLabel.Parent = RightPanel
+local TargetSummary = Instance.new("TextLabel")
+TargetSummary.Size = UDim2.new(1, -8, 0, 34)
+TargetSummary.Position = UDim2.new(0, 4, 0, 2)
+TargetSummary.BackgroundTransparency = 1
+TargetSummary.Text = "TARGET: NONE\nPICK A MENU/PART OR USE TAP"
+TargetSummary.TextColor3 = PALETTE.textBright
+TargetSummary.TextXAlignment = Enum.TextXAlignment.Left
+TargetSummary.TextYAlignment = Enum.TextYAlignment.Top
+TargetSummary.TextWrapped = true
+TargetSummary.Font = Enum.Font.Code
+TargetSummary.TextSize = 10
+TargetSummary.Parent = InspectorFrame
 
-local PreviewBox = Instance.new("Frame")
-PreviewBox.Size = UDim2.new(1, 0, 1, -74)
-PreviewBox.Position = UDim2.new(0, 0, 0, 40)
-PreviewBox.BackgroundColor3 = THEME.bgMain
-PreviewBox.BorderSizePixel = 1
-PreviewBox.BorderColor3 = THEME.border
-PreviewBox.ClipsDescendants = true
-PreviewBox.Parent = RightPanel
+local PreviewFrame = Instance.new("Frame")
+PreviewFrame.Size = UDim2.new(1, -8, 1, -70)
+PreviewFrame.Position = UDim2.new(0, 4, 0, 38)
+PreviewFrame.BackgroundColor3 = PALETTE.bgDeep
+PreviewFrame.BorderSizePixel = 1
+PreviewFrame.BorderColor3 = PALETTE.borderAsh
+PreviewFrame.ClipsDescendants = true
+PreviewFrame.Parent = InspectorFrame
 
-local LoadBtn = makeRetroButton("[ LOAD UI ]", THEME.bgItem, THEME.accentAmber)
-LoadBtn.Size = UDim2.new(0.48, 0, 0, 26)
-LoadBtn.Position = UDim2.new(0, 0, 1, -26)
-LoadBtn.TextColor3 = THEME.accentAmber
-LoadBtn.Parent = RightPanel
+local LoadToScreenBtn = Instance.new("TextButton")
+LoadToScreenBtn.Size = UDim2.new(0.32, -2, 0, 26)
+LoadToScreenBtn.Position = UDim2.new(0, 4, 1, -30)
+LoadToScreenBtn.BackgroundColor3 = PALETTE.bgCard
+LoadToScreenBtn.BorderSizePixel = 2
+LoadToScreenBtn.BorderColor3 = PALETTE.accentAmber
+LoadToScreenBtn.Text = "LOAD"
+LoadToScreenBtn.TextColor3 = PALETTE.accentAmber
+LoadToScreenBtn.Font = Enum.Font.Code
+LoadToScreenBtn.TextSize = 11
+LoadToScreenBtn.Parent = InspectorFrame
 
-local RemoveBtn = makeRetroButton("[ REMOVE ]", THEME.bgItem, THEME.accentCrimson)
-RemoveBtn.Size = UDim2.new(0.48, 0, 0, 26)
-RemoveBtn.Position = UDim2.new(0.52, 0, 1, -26)
-RemoveBtn.TextColor3 = THEME.accentCrimson
-RemoveBtn.Parent = RightPanel
+local RemoveFromScreenBtn = Instance.new("TextButton")
+RemoveFromScreenBtn.Size = UDim2.new(0.32, -2, 0, 26)
+RemoveFromScreenBtn.Position = UDim2.new(0.34, 0, 1, -30)
+RemoveFromScreenBtn.BackgroundColor3 = PALETTE.bgCard
+RemoveFromScreenBtn.BorderSizePixel = 2
+RemoveFromScreenBtn.BorderColor3 = PALETTE.accentCrimson
+RemoveFromScreenBtn.Text = "REMOVE"
+RemoveFromScreenBtn.TextColor3 = PALETTE.accentCrimson
+RemoveFromScreenBtn.Font = Enum.Font.Code
+RemoveFromScreenBtn.TextSize = 11
+RemoveFromScreenBtn.Parent = InspectorFrame
 
--- Status Bar (Anti-Lag progress & messages)
-local StatusLabel = Instance.new("TextLabel")
-StatusLabel.Size = UDim2.new(1, -12, 0, 18)
-StatusLabel.Position = UDim2.new(0, 6, 1, -21)
-StatusLabel.BackgroundTransparency = 1
-StatusLabel.Text = "STATUS // IDLE (ANTI-LAG CHUNK=25)"
-StatusLabel.TextColor3 = THEME.textMuted
-StatusLabel.TextXAlignment = Enum.TextXAlignment.Left
-StatusLabel.Font = Enum.Font.Code
-StatusLabel.TextSize = 11
-StatusLabel.Parent = RootWindow
+local ExportFullScriptBtn = Instance.new("TextButton")
+ExportFullScriptBtn.Size = UDim2.new(0.32, -4, 0, 26)
+ExportFullScriptBtn.Position = UDim2.new(0.68, 0, 1, -30)
+ExportFullScriptBtn.BackgroundColor3 = PALETTE.bgCard
+ExportFullScriptBtn.BorderSizePixel = 2
+ExportFullScriptBtn.BorderColor3 = PALETTE.textBright
+ExportFullScriptBtn.Text = "FULL LS"
+ExportFullScriptBtn.TextColor3 = PALETTE.textBright
+ExportFullScriptBtn.Font = Enum.Font.Code
+ExportFullScriptBtn.TextSize = 11
+ExportFullScriptBtn.Parent = InspectorFrame
 
---// State
-local tapSelectActive = false
-local selectedSource = nil
-local cachedCopy = nil
-local activeLoadedInstance = nil
-local isBusy = false
+-- Full LocalScript Output Box (Unabbreviated script text)
+local ScriptModal = Instance.new("Frame")
+ScriptModal.Size = UDim2.new(1, -12, 1, -34)
+ScriptModal.Position = UDim2.new(0, 6, 0, 28)
+ScriptModal.BackgroundColor3 = PALETTE.bgDeep
+ScriptModal.BorderSizePixel = 2
+ScriptModal.BorderColor3 = PALETTE.accentAmber
+ScriptModal.Visible = false
+ScriptModal.ZIndex = 30
+ScriptModal.Parent = MainWindow
 
--- Tap-selection overlay (only active when TAP: ON)
-local TapOverlay = Instance.new("TextButton")
-TapOverlay.Name = "TapSelectOverlay"
-TapOverlay.Size = UDim2.new(1, 0, 1, 0)
-TapOverlay.BackgroundColor3 = THEME.accentCrimson
-TapOverlay.BackgroundTransparency = 0.88
-TapOverlay.BorderSizePixel = 0
-TapOverlay.Text = ""
-TapOverlay.Visible = false
-TapOverlay.ZIndex = 9999
-TapOverlay.Parent = MainScreenGui
+local ScriptEditorBox = Instance.new("TextBox")
+ScriptEditorBox.Size = UDim2.new(1, -8, 1, -36)
+ScriptEditorBox.Position = UDim2.new(0, 4, 0, 4)
+ScriptEditorBox.BackgroundColor3 = PALETTE.bgPanel
+ScriptEditorBox.BorderSizePixel = 1
+ScriptEditorBox.BorderColor3 = PALETTE.borderAsh
+ScriptEditorBox.Text = ""
+ScriptEditorBox.TextColor3 = PALETTE.textBright
+ScriptEditorBox.TextXAlignment = Enum.TextXAlignment.Left
+ScriptEditorBox.TextYAlignment = Enum.TextYAlignment.Top
+ScriptEditorBox.MultiLine = true
+ScriptEditorBox.ClearTextOnFocus = false
+ScriptEditorBox.Font = Enum.Font.Code
+ScriptEditorBox.TextSize = 10
+ScriptEditorBox.ZIndex = 31
+ScriptEditorBox.Parent = ScriptModal
 
-local function clearPreviewBox()
-	for _, child in ipairs(PreviewBox:GetChildren()) do
-		if not child:IsA("UICorner") and not child:IsA("UIStroke") then
-			child:Destroy()
-		end
+local CopyClipAgainBtn = Instance.new("TextButton")
+CopyClipAgainBtn.Size = UDim2.new(0, 120, 0, 24)
+CopyClipAgainBtn.Position = UDim2.new(0, 4, 1, -28)
+CopyClipAgainBtn.BackgroundColor3 = PALETTE.bgCard
+CopyClipAgainBtn.BorderSizePixel = 2
+CopyClipAgainBtn.BorderColor3 = PALETTE.accentAmber
+CopyClipAgainBtn.Text = "COPY TO CLIP"
+CopyClipAgainBtn.TextColor3 = PALETTE.accentAmber
+CopyClipAgainBtn.Font = Enum.Font.Code
+CopyClipAgainBtn.TextSize = 11
+CopyClipAgainBtn.ZIndex = 31
+CopyClipAgainBtn.Parent = ScriptModal
+
+local CloseScriptModalBtn = Instance.new("TextButton")
+CloseScriptModalBtn.Size = UDim2.new(0, 100, 0, 24)
+CloseScriptModalBtn.Position = UDim2.new(1, -104, 1, -28)
+CloseScriptModalBtn.BackgroundColor3 = PALETTE.bgCard
+CloseScriptModalBtn.BorderSizePixel = 2
+CloseScriptModalBtn.BorderColor3 = PALETTE.accentCrimson
+CloseScriptModalBtn.Text = "CLOSE"
+CloseScriptModalBtn.TextColor3 = PALETTE.accentCrimson
+CloseScriptModalBtn.Font = Enum.Font.Code
+CloseScriptModalBtn.TextSize = 11
+CloseScriptModalBtn.ZIndex = 31
+CloseScriptModalBtn.Parent = ScriptModal
+
+local StatusBarText = Instance.new("TextLabel")
+StatusBarText.Size = UDim2.new(1, -12, 0, 18)
+StatusBarText.Position = UDim2.new(0, 6, 1, -20)
+StatusBarText.BackgroundTransparency = 1
+StatusBarText.Text = "STATUS // ANTI-LAG READY (SLICE=18)"
+StatusBarText.TextColor3 = PALETTE.textDim
+StatusBarText.TextXAlignment = Enum.TextXAlignment.Left
+StatusBarText.Font = Enum.Font.Code
+StatusBarText.TextSize = 10
+StatusBarText.Parent = MainWindow
+
+-- State Variables
+local isTapSelectionArmed = false
+local isProcessingTask = false
+local storedVisualClone = nil
+local mountedLiveGui = nil
+local latestGeneratedScriptText = ""
+
+local ScreenCaptureOverlay = Instance.new("TextButton")
+ScreenCaptureOverlay.Size = UDim2.new(1, 0, 1, 0)
+ScreenCaptureOverlay.BackgroundColor3 = PALETTE.accentCrimson
+ScreenCaptureOverlay.BackgroundTransparency = 0.9
+ScreenCaptureOverlay.BorderSizePixel = 0
+ScreenCaptureOverlay.Text = ""
+ScreenCaptureOverlay.Visible = false
+ScreenCaptureOverlay.ZIndex = 9999
+ScreenCaptureOverlay.Parent = MainGui
+
+local function resetPreviewArea()
+	for _, childObj in ipairs(PreviewFrame:GetChildren()) do
+		childObj:Destroy()
 	end
 end
 
-local function removeLoadedGui()
-	if activeLoadedInstance then
-		activeLoadedInstance:Destroy()
-		activeLoadedInstance = nil
-		StatusLabel.Text = "STATUS // LOADED GUI REMOVED"
+local function destroyMountedLiveGui()
+	if mountedLiveGui then
+		mountedLiveGui:Destroy()
+		mountedLiveGui = nil
 	end
 end
 
--- Extract a clean visual clone & render inside PreviewBox
-local function inspectAndExtract(sourceInst, labelHint)
-	if isBusy or not sourceInst or not sourceInst.Parent then
+local function captureTargetVisuals(sourceInstance, modeTag)
+	if isProcessingTask or not sourceInstance or not sourceInstance.Parent then
 		return
 	end
-	isBusy = true
-	selectedSource = sourceInst
-	clearPreviewBox()
-	if cachedCopy then
-		cachedCopy:Destroy()
-		cachedCopy = nil
+	isProcessingTask = true
+	resetPreviewArea()
+
+	if storedVisualClone then
+		storedVisualClone:Destroy()
+		storedVisualClone = nil
 	end
 
-	InfoLabel.Text = string.format("TARGET: %s [%s]\nCLONING VISUALS ONLY...", sourceInst.Name, sourceInst.ClassName)
-	StatusLabel.Text = "STATUS // EXTRACTING (NO SCRIPTS/REMOTES)..."
+	TargetSummary.Text = "TARGET: " .. sourceInstance.Name .. " [" .. modeTag .. "]\nCLONING WITHOUT GAME LOGIC..."
+	StatusBarText.Text = "STATUS // CLONING 0%"
 
-	local extracted = cloneVisualTreeAsync(sourceInst, function(pct, cur, total)
-		StatusLabel.Text = string.format("STATUS // ANTI-LAG %d%% (%d/%d)", math.floor(pct * 100), cur, total)
+	local clonedResult = cloneVisualHierarchyAntiLag(sourceInstance, function(pct, cur, total)
+		StatusBarText.Text = string.format("STATUS // CLONING %d%% (%d/%d)", pct, cur, total)
 	end)
 
-	cachedCopy = extracted
-	isBusy = false
+	storedVisualClone = clonedResult
+	isProcessingTask = false
 
-	if not cachedCopy then
-		InfoLabel.Text = "TARGET: [FAILED / UNSUPPORTED]"
-		StatusLabel.Text = "STATUS // EXTRACTION ABORTED"
+	if not storedVisualClone then
+		TargetSummary.Text = "TARGET: FAILED"
+		StatusBarText.Text = "STATUS // UNSUPPORTED OR EMPTY"
 		return
 	end
 
-	InfoLabel.Text = string.format(
-		"TARGET: %s (%s)\nELEMENTS: %d | %s",
-		sourceInst.Name,
-		sourceInst.ClassName,
-		#cachedCopy:GetDescendants(),
-		labelHint or "READY"
+	local totalDescendants = #storedVisualClone:GetDescendants()
+	TargetSummary.Text = string.format(
+		"TARGET: %s (%s)\nPARTS/NODES: %d | LOGIC: NONE",
+		storedVisualClone.Name,
+		storedVisualClone.ClassName,
+		totalDescendants
 	)
 
-	-- Build a non-destructive mini-preview inside PreviewBox
-	local previewClone = cachedCopy:Clone()
-	local toDisplay = previewClone
-	if previewClone:IsA("ScreenGui") then
-		local wrapper = Instance.new("Frame")
-		wrapper.Size = UDim2.new(1, 0, 1, 0)
-		wrapper.BackgroundTransparency = 1
-		for _, child in ipairs(previewClone:GetChildren()) do
-			child.Parent = wrapper
+	local previewCopy = storedVisualClone:Clone()
+	local displayRoot = previewCopy
+
+	if previewCopy:IsA("ScreenGui") then
+		local boxHolder = Instance.new("Frame")
+		boxHolder.Size = UDim2.new(1, 0, 1, 0)
+		boxHolder.BackgroundTransparency = 1
+		for _, childItem in ipairs(previewCopy:GetChildren()) do
+			childItem.Parent = boxHolder
 		end
-		previewClone:Destroy()
-		toDisplay = wrapper
+		previewCopy:Destroy()
+		displayRoot = boxHolder
 	end
 
-	-- Scale down cleanly into PreviewBox without mutating cachedCopy
-	if toDisplay:IsA("GuiObject") then
-		toDisplay.AnchorPoint = Vector2.new(0.5, 0.5)
-		toDisplay.Position = UDim2.new(0.5, 0, 0.5, 0)
-		toDisplay.Size = UDim2.new(0.88, 0, 0.88, 0)
+	if displayRoot:IsA("GuiObject") then
+		displayRoot.AnchorPoint = Vector2.new(0.5, 0.5)
+		displayRoot.Position = UDim2.new(0.5, 0, 0.5, 0)
+		displayRoot.Size = UDim2.new(0.9, 0, 0.9, 0)
 		local aspect = Instance.new("UIAspectRatioConstraint")
 		aspect.AspectRatio = 16 / 9
-		aspect.Parent = toDisplay
+		aspect.Parent = displayRoot
 	end
-	toDisplay.Parent = PreviewBox
 
-	StatusLabel.Text = "STATUS // READY -> CLICK [ LOAD UI ] OR [ REMOVE ]"
+	displayRoot.Parent = PreviewFrame
+	StatusBarText.Text = "STATUS // READY -> LOAD / REMOVE / FULL LS"
 end
 
-local function refreshList()
-	for _, child in ipairs(LeftList:GetChildren()) do
-		if child:IsA("TextButton") or child:IsA("TextLabel") then
-			child:Destroy()
+local function rebuildBrowserList()
+	for _, existingChild in ipairs(BrowserScroll:GetChildren()) do
+		if existingChild:IsA("TextButton") then
+			existingChild:Destroy()
 		end
 	end
 
-	local query = string.lower(SearchBox.Text or "")
-	local guis = scanGameGuis()
-	local matches = {}
+	local searchQuery = string.lower(SearchInput.Text or "")
+	local rowIndex = 0
 
-	for _, entry in ipairs(guis) do
-		if query == "" or string.find(string.lower(entry.name), query, 1, true) then
-			table.insert(matches, entry)
-		end
-		-- Also allow searching matching descendant names inside menus
-		if query ~= "" then
-			for _, desc in ipairs(entry.ref:GetDescendants()) do
-				if ALLOWED_CLASSES[desc.ClassName] and desc:IsA("GuiObject") and string.find(string.lower(desc.Name), query, 1, true) then
-					table.insert(matches, {
-						ref = desc,
-						name = desc.Name .. "  <- " .. entry.name,
-						kind = "PART [" .. desc.ClassName .. "]",
-					})
+	for _, guiScreen in ipairs(PlayerGui:GetChildren()) do
+		if guiScreen:IsA("ScreenGui") and guiScreen.Name ~= "RetroFullDumperGui" and guiScreen.Name ~= "RetroFullMountedStage" then
+			if searchQuery == "" or string.find(string.lower(guiScreen.Name), searchQuery, 1, true) then
+				rowIndex += 1
+				local menuRowBtn = Instance.new("TextButton")
+				menuRowBtn.Size = UDim2.new(1, -6, 0, 26)
+				menuRowBtn.BackgroundColor3 = PALETTE.bgCard
+				menuRowBtn.BorderSizePixel = 1
+				menuRowBtn.BorderColor3 = PALETTE.borderAsh
+				menuRowBtn.Text = string.format("[%02d] MENU: %s", rowIndex, guiScreen.Name)
+				menuRowBtn.TextColor3 = PALETTE.accentAmber
+				menuRowBtn.TextXAlignment = Enum.TextXAlignment.Left
+				menuRowBtn.TextTruncate = Enum.TextTruncate.AtEnd
+				menuRowBtn.Font = Enum.Font.Code
+				menuRowBtn.TextSize = 11
+				menuRowBtn.LayoutOrder = rowIndex
+				menuRowBtn.Parent = BrowserScroll
+
+				menuRowBtn.MouseButton1Click:Connect(function()
+					captureTargetVisuals(guiScreen, "FULL_MENU")
+				end)
+			end
+
+			if searchQuery ~= "" then
+				for _, descNode in ipairs(guiScreen:GetDescendants()) do
+					if ALLOWED_VISUAL_CLASSES[descNode.ClassName] and descNode:IsA("GuiObject") and string.find(string.lower(descNode.Name), searchQuery, 1, true) then
+						rowIndex += 1
+						local partRowBtn = Instance.new("TextButton")
+						partRowBtn.Size = UDim2.new(1, -6, 0, 26)
+						partRowBtn.BackgroundColor3 = PALETTE.bgDeep
+						partRowBtn.BorderSizePixel = 1
+						partRowBtn.BorderColor3 = PALETTE.borderAsh
+						partRowBtn.Text = string.format("[%02d] PART: %s <- %s", rowIndex, descNode.Name, guiScreen.Name)
+						partRowBtn.TextColor3 = PALETTE.textBright
+						partRowBtn.TextXAlignment = Enum.TextXAlignment.Left
+						partRowBtn.TextTruncate = Enum.TextTruncate.AtEnd
+						partRowBtn.Font = Enum.Font.Code
+						partRowBtn.TextSize = 11
+						partRowBtn.LayoutOrder = rowIndex
+						partRowBtn.Parent = BrowserScroll
+
+						partRowBtn.MouseButton1Click:Connect(function()
+							captureTargetVisuals(descNode, "PART_TREE")
+						end)
+					end
 				end
 			end
 		end
 	end
 
-	for idx, item in ipairs(matches) do
-		local row = Instance.new("TextButton")
-		row.Size = UDim2.new(1, -6, 0, 30)
-		row.BackgroundColor3 = THEME.bgItem
-		row.BorderSizePixel = 1
-		row.BorderColor3 = THEME.border
-		row.Text = string.format("%02d| %s", idx, item.name)
-		row.TextColor3 = THEME.textPrimary
-		row.TextXAlignment = Enum.TextXAlignment.Left
-		row.TextTruncate = Enum.TextTruncate.AtEnd
-		row.Font = Enum.Font.Code
-		row.TextSize = 11
-		row.LayoutOrder = idx
-		row.Parent = LeftList
-
-		row.MouseButton1Click:Connect(function()
-			inspectAndExtract(item.ref, item.kind)
-		end)
-	end
-
-	StatusLabel.Text = string.format("STATUS // FOUND %d MATCH(ES)", #matches)
+	StatusBarText.Text = string.format("STATUS // LISTED %d ENTRY(IES)", rowIndex)
 end
 
---// Tap on Screen Selection Handler
-TapSelectBtn.MouseButton1Click:Connect(function()
-	tapSelectActive = not tapSelectActive
-	TapOverlay.Visible = tapSelectActive
-	if tapSelectActive then
-		TapSelectBtn.Text = "> TAP: ON"
-		TapSelectBtn.BorderColor3 = THEME.accentCrimson
-		TapSelectBtn.TextColor3 = THEME.accentCrimson
-		StatusLabel.Text = "STATUS // TAP ANY UI ON SCREEN TO CAPTURE..."
+TapSelectButton.MouseButton1Click:Connect(function()
+	isTapSelectionArmed = not isTapSelectionArmed
+	ScreenCaptureOverlay.Visible = isTapSelectionArmed
+	if isTapSelectionArmed then
+		TapSelectButton.Text = "TAP: ON"
+		TapSelectButton.TextColor3 = PALETTE.accentCrimson
+		TapSelectButton.BorderColor3 = PALETTE.accentCrimson
+		StatusBarText.Text = "STATUS // TAP ANY UI ON SCREEN TO CAPTURE"
 	else
-		TapSelectBtn.Text = "> TAP: OFF"
-		TapSelectBtn.BorderColor3 = THEME.border
-		TapSelectBtn.TextColor3 = THEME.textPrimary
-		StatusLabel.Text = "STATUS // TAP SELECTION OFF"
+		TapSelectButton.Text = "TAP: OFF"
+		TapSelectButton.TextColor3 = PALETTE.textBright
+		TapSelectButton.BorderColor3 = PALETTE.borderAsh
+		StatusBarText.Text = "STATUS // TAP SELECTION OFF"
 	end
 end)
 
-TapOverlay.MouseButton1Click:Connect(function()
-	if not tapSelectActive then
+ScreenCaptureOverlay.MouseButton1Click:Connect(function()
+	if not isTapSelectionArmed then
 		return
 	end
-	local mousePos = UserInputService:GetMouseLocation()
-	-- Hide overlay momentarily to query GuiObjects under touch/cursor
-	TapOverlay.Visible = false
-	local hitObjects = PlayerGui:GetGuiObjectsAtPosition(mousePos.X, mousePos.Y)
-	TapOverlay.Visible = true
+	local pointerPos = UserInputService:GetMouseLocation()
+	ScreenCaptureOverlay.Visible = false
+	local hitList = PlayerGui:GetGuiObjectsAtPosition(pointerPos.X, pointerPos.Y)
+	ScreenCaptureOverlay.Visible = true
 
-	local chosen = nil
-	for _, obj in ipairs(hitObjects) do
-		if not obj:IsDescendantOf(MainScreenGui) and not obj:IsDescendantOf(LoadedPreviewContainer) then
-			chosen = obj
-			break
+	isTapSelectionArmed = false
+	ScreenCaptureOverlay.Visible = false
+	TapSelectButton.Text = "TAP: OFF"
+	TapSelectButton.TextColor3 = PALETTE.textBright
+	TapSelectButton.BorderColor3 = PALETTE.borderAsh
+
+	for _, hitGui in ipairs(hitList) do
+		if not hitGui:IsDescendantOf(MainGui) and not hitGui:IsDescendantOf(StageGui) then
+			captureTargetVisuals(hitGui, "TAP_PICK")
+			return
 		end
 	end
 
-	-- Turn off tap overlay after capture so user can interact normally
-	tapSelectActive = false
-	TapOverlay.Visible = false
-	TapSelectBtn.Text = "> TAP: OFF"
-	TapSelectBtn.BorderColor3 = THEME.border
-	TapSelectBtn.TextColor3 = THEME.textPrimary
-
-	if chosen then
-		local owningMenu, topPart = findOwningMenuOrPart(chosen)
-		-- Prefer the tapped part/sub-menu if distinct from the whole ScreenGui, or fallback to owningMenu
-		local target = chosen
-		if owningMenu and chosen == owningMenu.Parent then
-			target = owningMenu
-		elseif topPart and chosen == topPart then
-			target = topPart
-		end
-		inspectAndExtract(target, "TAP CAPTURE")
-	else
-		StatusLabel.Text = "STATUS // NO EXTERNAL UI HIT AT TAP POINT"
-	end
+	StatusBarText.Text = "STATUS // NO EXTERNAL UI UNDER TAP"
 end)
 
---// Load / Remove / Search / Window Controls
-LoadBtn.MouseButton1Click:Connect(function()
-	if not cachedCopy then
-		StatusLabel.Text = "STATUS // SELECT SOMETHING FIRST"
+LoadToScreenBtn.MouseButton1Click:Connect(function()
+	if not storedVisualClone then
+		StatusBarText.Text = "STATUS // SELECT A MENU OR PART FIRST"
 		return
 	end
-	removeLoadedGui()
 
-	local liveClone = cachedCopy:Clone()
-	if liveClone:IsA("ScreenGui") then
-		liveClone.Enabled = true
-		liveClone.Parent = PlayerGui
-		activeLoadedInstance = liveClone
-	elseif liveClone:IsA("GuiObject") then
-		local stageGui = Instance.new("ScreenGui")
-		stageGui.Name = "RetroHexExtractor_Mounted_" .. liveClone.Name
-		stageGui.ResetOnSpawn = false
-		stageGui.IgnoreGuiInset = true
-		liveClone.Parent = stageGui
-		stageGui.Parent = PlayerGui
-		activeLoadedInstance = stageGui
+	destroyMountedLiveGui()
+	local mountedCopy = storedVisualClone:Clone()
+
+	if mountedCopy:IsA("ScreenGui") then
+		mountedCopy.Enabled = true
+		mountedCopy.ResetOnSpawn = false
+		mountedCopy.Parent = StageGui
+		mountedLiveGui = mountedCopy
+	else
+		local wrapper = Instance.new("ScreenGui")
+		wrapper.Name = "Mounted_" .. mountedCopy.Name
+		wrapper.ResetOnSpawn = false
+		wrapper.IgnoreGuiInset = true
+		wrapper.Enabled = true
+		mountedCopy.Parent = wrapper
+		wrapper.Parent = StageGui
+		mountedLiveGui = wrapper
 	end
-	StatusLabel.Text = "STATUS // LOADED ON SCREEN (NO GAME LOGIC)"
+
+	StatusBarText.Text = "STATUS // LOADED ON STAGE (VISUAL ONLY)"
 end)
 
-RemoveBtn.MouseButton1Click:Connect(function()
-	removeLoadedGui()
-	clearPreviewBox()
-	if cachedCopy then
-		cachedCopy:Destroy()
-		cachedCopy = nil
+RemoveFromScreenBtn.MouseButton1Click:Connect(function()
+	destroyMountedLiveGui()
+	resetPreviewArea()
+	if storedVisualClone then
+		storedVisualClone:Destroy()
+		storedVisualClone = nil
 	end
-	selectedSource = nil
-	InfoLabel.Text = "TARGET: [CLEARED]\nSELECT A MENU OR TAP ON SCREEN"
-	StatusLabel.Text = "STATUS // CLEARED & REMOVED"
+	latestGeneratedScriptText = ""
+	ScriptEditorBox.Text = ""
+	TargetSummary.Text = "TARGET: CLEARED\nPICK A MENU/PART OR USE TAP"
+	StatusBarText.Text = "STATUS // REMOVED & CLEANED"
 end)
 
-SearchBox:GetPropertyChangedSignal("Text"):Connect(refreshList)
-ScanBtn.MouseButton1Click:Connect(refreshList)
-
-MinimizeBtn.MouseButton1Click:Connect(function()
-	RootWindow.Visible = not RootWindow.Visible
-end)
-
-ToggleBtn.MouseButton1Click:Connect(function()
-	RootWindow.Visible = not RootWindow.Visible
-end)
-
-CloseBtn.MouseButton1Click:Connect(function()
-	removeLoadedGui()
-	if cachedCopy then
-		cachedCopy:Destroy()
+ExportFullScriptBtn.MouseButton1Click:Connect(function()
+	if not storedVisualClone or isProcessingTask then
+		StatusBarText.Text = "STATUS // SELECT A TARGET FIRST"
+		return
 	end
-	MainScreenGui:Destroy()
-	LoadedPreviewContainer:Destroy()
+
+	isProcessingTask = true
+	StatusBarText.Text = "STATUS // BUILDING FULL LOCALSCRIPT..."
+
+	task.spawn(function()
+		local fullCode = generateFullExplicitLocalScript(storedVisualClone, function(pct, cur, total)
+			StatusBarText.Text = string.format("STATUS // SCRIPT BUILD %d%% (%d/%d)", pct, cur, total)
+		end)
+
+		latestGeneratedScriptText = fullCode
+		ScriptEditorBox.Text = fullCode
+		ScriptModal.Visible = true
+		isProcessingTask = false
+
+		if typeof(setclipboard) == "function" then
+			pcall(setclipboard, fullCode)
+			StatusBarText.Text = "STATUS // FULL LOCALSCRIPT READY & COPIED"
+		else
+			StatusBarText.Text = "STATUS // FULL LOCALSCRIPT SHOWN BELOW"
+		end
+	end)
 end)
 
-refreshList()
+CopyClipAgainBtn.MouseButton1Click:Connect(function()
+	if latestGeneratedScriptText == "" then
+		return
+	end
+	if typeof(setclipboard) == "function" then
+		pcall(setclipboard, latestGeneratedScriptText)
+		StatusBarText.Text = "STATUS // COPIED FULL SCRIPT TO CLIPBOARD"
+	else
+		StatusBarText.Text = "STATUS // SELECT TEXT IN BOX TO COPY"
+	end
+end)
+
+CloseScriptModalBtn.MouseButton1Click:Connect(function()
+	ScriptModal.Visible = false
+	StatusBarText.Text = "STATUS // SCRIPT VIEWER CLOSED"
+end)
+
+SearchInput:GetPropertyChangedSignal("Text"):Connect(rebuildBrowserList)
+RescanButton.MouseButton1Click:Connect(rebuildBrowserList)
+
+HideBtn.MouseButton1Click:Connect(function()
+	MainWindow.Visible = not MainWindow.Visible
+end)
+
+ToggleButton.MouseButton1Click:Connect(function()
+	MainWindow.Visible = not MainWindow.Visible
+end)
+
+ExitBtn.MouseButton1Click:Connect(function()
+	destroyMountedLiveGui()
+	if storedVisualClone then
+		storedVisualClone:Destroy()
+	end
+	MainGui:Destroy()
+	StageGui:Destroy()
+end)
+
+rebuildBrowserList()

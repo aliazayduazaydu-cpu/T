@@ -1,0 +1,609 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local GuiService = game:GetService("GuiService")
+local SoundService = game:GetService("SoundService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local oldGui = playerGui:FindFirstChild("AncientChronicleSystem")
+if oldGui then
+	oldGui:Destroy()
+end
+
+-- صور مخصصة اختيارية لأدوات معينة إذا لم يكن لها TextureId
+local CUSTOM_TOOL_ICONS = {
+	-- ["GravityCoil"] = "rbxassetid://0",
+}
+
+local DEFAULT_RELIC_ICON = "rbxassetid://7072718366"
+
+local PALETTE = {
+	ObsidianVoid = Color3.fromRGB(16, 12, 8),
+	AncientIron = Color3.fromRGB(48, 33, 20),
+	WarmBronze = Color3.fromRGB(168, 120, 56),
+	BurnishedGold = Color3.fromRGB(235, 185, 78),
+	ParchmentLight = Color3.fromRGB(242, 226, 194),
+	ParchmentDark = Color3.fromRGB(198, 172, 126),
+	TextBright = Color3.fromRGB(250, 240, 216),
+	TextGold = Color3.fromRGB(255, 212, 110),
+	InkCharcoal = Color3.fromRGB(28, 18, 10),
+	CrimsonSeal = Color3.fromRGB(172, 36, 28),
+	CrimsonDark = Color3.fromRGB(82, 14, 10),
+	UiFont = Enum.Font.GothamBold,
+	TitleFont = Enum.Font.Antique
+}
+
+local function playRelicSound(soundId, volume, pitch)
+	local s = Instance.new("Sound")
+	s.SoundId = soundId
+	s.Volume = volume or 0.4
+	s.PlaybackSpeed = pitch or 1
+	s.Parent = SoundService
+	s:Play()
+	s.Ended:Connect(function()
+		s:Destroy()
+	end)
+end
+
+local function styleRelicFrame(obj, topColor, bottomColor, strokeColor, thickness, radius)
+	obj.BackgroundColor3 = Color3.new(1, 1, 1)
+	obj.BorderSizePixel = 0
+
+	local grad = Instance.new("UIGradient")
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, topColor),
+		ColorSequenceKeypoint.new(1, bottomColor)
+	})
+	grad.Rotation = 90
+	grad.Parent = obj
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, radius or 8)
+	corner.Parent = obj
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = strokeColor or PALETTE.WarmBronze
+	stroke.Thickness = thickness or 2
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = obj
+end
+
+local function enhanceLabelReadability(label, fontFace, minSize, maxSize, textColor, strokeColor)
+	label.Font = fontFace or PALETTE.UiFont
+	label.TextColor3 = textColor or PALETTE.TextBright
+	label.TextScaled = true
+	label.TextWrapped = true
+
+	local constraint = Instance.new("UITextSizeConstraint")
+	constraint.MinTextSize = minSize or 12
+	constraint.MaxTextSize = maxSize or 22
+	constraint.Parent = label
+
+	local tStroke = Instance.new("UIStroke")
+	tStroke.Color = strokeColor or PALETTE.ObsidianVoid
+	tStroke.Thickness = 1.4
+	tStroke.Transparency = 0.25
+	tStroke.Parent = label
+end
+
+local function addCornerRivets(parent, zIndex)
+	local positions = {
+		UDim2.new(0, 8, 0, 8),
+		UDim2.new(1, -15, 0, 8),
+		UDim2.new(0, 8, 1, -15),
+		UDim2.new(1, -15, 1, -15)
+	}
+	for _, pos in ipairs(positions) do
+		local rivet = Instance.new("Frame")
+		rivet.Size = UDim2.new(0, 7, 0, 7)
+		rivet.Position = pos
+		rivet.BackgroundColor3 = PALETTE.BurnishedGold
+		rivet.BorderSizePixel = 0
+		rivet.ZIndex = zIndex
+		Instance.new("UICorner", rivet).CornerRadius = UDim.new(1, 0)
+		rivet.Parent = parent
+	end
+end
+
+local function getToolIcon(tool)
+	if CUSTOM_TOOL_ICONS[tool.Name] and CUSTOM_TOOL_ICONS[tool.Name] ~= "" then
+		return CUSTOM_TOOL_ICONS[tool.Name]
+	end
+	if tool.TextureId and tool.TextureId ~= "" then
+		return tool.TextureId
+	end
+	return DEFAULT_RELIC_ICON
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "AncientChronicleSystem"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 120
+gui.Parent = playerGui
+
+-------------------------------------------------------------------------
+-- 1. زر القائمة العتيق أسفل شريط روبلوكس العلوي لتجنب التراكب
+-------------------------------------------------------------------------
+local menuTriggerBtn = Instance.new("TextButton")
+menuTriggerBtn.Name = "ChronicleMenuTrigger"
+menuTriggerBtn.Size = UDim2.new(0, 128, 0, 38)
+menuTriggerBtn.Position = UDim2.new(0, 14, 0, 62)
+menuTriggerBtn.Text = "⚜ القائمة"
+menuTriggerBtn.ZIndex = 10
+styleRelicFrame(menuTriggerBtn, PALETTE.AncientIron, PALETTE.ObsidianVoid, PALETTE.BurnishedGold, 2.2, 8)
+enhanceLabelReadability(menuTriggerBtn, PALETTE.UiFont, 13, 17, PALETTE.TextGold, PALETTE.ObsidianVoid)
+menuTriggerBtn.Parent = gui
+
+-------------------------------------------------------------------------
+-- 2. شريط الأدوات السفلي (صورة فوق الاسم + زر فتح الحقيبة الكاملة)
+-------------------------------------------------------------------------
+local bottomBar = Instance.new("Frame")
+bottomBar.Name = "BottomRelicBar"
+bottomBar.Size = UDim2.new(0, 520, 0, 82)
+bottomBar.Position = UDim2.new(0.5, -260, 1, -92)
+bottomBar.BackgroundTransparency = 1
+bottomBar.ZIndex = 10
+bottomBar.Parent = gui
+
+local bottomLayout = Instance.new("UIListLayout")
+bottomLayout.FillDirection = Enum.FillDirection.Horizontal
+bottomLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+bottomLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+bottomLayout.Padding = UDim.new(0, 8)
+bottomLayout.Parent = bottomBar
+
+local hotbarSlotsFrame = Instance.new("Frame")
+hotbarSlotsFrame.Name = "HotbarSlots"
+hotbarSlotsFrame.Size = UDim2.new(0, 415, 0, 80)
+hotbarSlotsFrame.BackgroundTransparency = 1
+hotbarSlotsFrame.ZIndex = 11
+hotbarSlotsFrame.Parent = bottomBar
+
+local hotbarGrid = Instance.new("UIListLayout")
+hotbarGrid.FillDirection = Enum.FillDirection.Horizontal
+hotbarGrid.HorizontalAlignment = Enum.HorizontalAlignment.Center
+hotbarGrid.VerticalAlignment = Enum.VerticalAlignment.Center
+hotbarGrid.Padding = UDim.new(0, 6)
+hotbarGrid.Parent = hotbarSlotsFrame
+
+local bagOpenBtn = Instance.new("TextButton")
+bagOpenBtn.Name = "OpenSatchelBtn"
+bagOpenBtn.Size = UDim2.new(0, 86, 0, 78)
+bagOpenBtn.Text = "📜\nالحقيبة (0)"
+bagOpenBtn.ZIndex = 11
+styleRelicFrame(bagOpenBtn, PALETTE.AncientIron, PALETTE.ObsidianVoid, PALETTE.BurnishedGold, 2.2, 8)
+enhanceLabelReadability(bagOpenBtn, PALETTE.UiFont, 12, 15, PALETTE.TextGold, PALETTE.ObsidianVoid)
+bagOpenBtn.Parent = bottomBar
+
+-------------------------------------------------------------------------
+-- 3. نافذة الحقيبة الكاملة (صورة التول فوق الاسم + بحث)
+-------------------------------------------------------------------------
+local bagBackdrop = Instance.new("TextButton")
+bagBackdrop.Name = "BagBackdrop"
+bagBackdrop.Size = UDim2.new(1, 0, 1, 0)
+bagBackdrop.Text = ""
+bagBackdrop.AutoButtonColor = false
+bagBackdrop.BackgroundColor3 = PALETTE.ObsidianVoid
+bagBackdrop.BackgroundTransparency = 1
+bagBackdrop.Visible = false
+bagBackdrop.ZIndex = 30
+bagBackdrop.Parent = gui
+
+local bagPanel = Instance.new("Frame")
+bagPanel.Name = "AncientSatchelPanel"
+bagPanel.Size = UDim2.new(0, 560, 0, 355)
+bagPanel.Position = UDim2.new(0.5, -280, 0.5, -177)
+bagPanel.Visible = false
+bagPanel.ZIndex = 31
+styleRelicFrame(bagPanel, PALETTE.ParchmentLight, PALETTE.ParchmentDark, PALETTE.AncientIron, 3.5, 12)
+addCornerRivets(bagPanel, 32)
+bagPanel.Parent = gui
+
+local bagHeader = Instance.new("TextLabel")
+bagHeader.Size = UDim2.new(1, -110, 0, 36)
+bagHeader.Position = UDim2.new(0, 18, 0, 10)
+bagHeader.BackgroundTransparency = 1
+bagHeader.Text = "✦ خزانة المخطوطات والأدوات ✦"
+bagHeader.TextXAlignment = Enum.TextXAlignment.Left
+bagHeader.ZIndex = 32
+enhanceLabelReadability(bagHeader, PALETTE.TitleFont, 16, 23, PALETTE.InkCharcoal, PALETTE.ParchmentLight)
+bagHeader.Parent = bagPanel
+
+local bagSearchBox = Instance.new("TextBox")
+bagSearchBox.Name = "SearchInput"
+bagSearchBox.Size = UDim2.new(0, 230, 0, 32)
+bagSearchBox.Position = UDim2.new(0.5, -115, 0, 52)
+bagSearchBox.PlaceholderText = "ابحث عن أداة..."
+bagSearchBox.Text = ""
+bagSearchBox.ClearTextOnFocus = false
+bagSearchBox.ZIndex = 32
+styleRelicFrame(bagSearchBox, Color3.fromRGB(248, 238, 216), PALETTE.ParchmentDark, PALETTE.WarmBronze, 1.8, 6)
+enhanceLabelReadability(bagSearchBox, PALETTE.UiFont, 13, 15, PALETTE.InkCharcoal, PALETTE.ParchmentLight)
+bagSearchBox.Parent = bagPanel
+
+local closeBagBtn = Instance.new("TextButton")
+closeBagBtn.Size = UDim2.new(0, 36, 0, 36)
+closeBagBtn.Position = UDim2.new(1, -52, 0, 12)
+closeBagBtn.Text = "✕"
+closeBagBtn.ZIndex = 32
+styleRelicFrame(closeBagBtn, PALETTE.CrimsonSeal, PALETTE.CrimsonDark, PALETTE.BurnishedGold, 2, 8)
+enhanceLabelReadability(closeBagBtn, PALETTE.UiFont, 14, 18, PALETTE.TextBright, PALETTE.ObsidianVoid)
+closeBagBtn.Parent = bagPanel
+
+local bagScroll = Instance.new("ScrollingFrame")
+bagScroll.Size = UDim2.new(1, -36, 1, -102)
+bagScroll.Position = UDim2.new(0, 18, 0, 92)
+bagScroll.BackgroundTransparency = 1
+bagScroll.ScrollBarThickness = 6
+bagScroll.ScrollBarImageColor3 = PALETTE.AncientIron
+bagScroll.ZIndex = 32
+bagScroll.Parent = bagPanel
+
+local bagGrid = Instance.new("UIGridLayout")
+bagGrid.CellSize = UDim2.new(0, 118, 0, 112)
+bagGrid.CellPadding = UDim2.new(0, 12, 0, 12)
+bagGrid.SortOrder = Enum.SortOrder.Name
+bagGrid.Parent = bagScroll
+
+-------------------------------------------------------------------------
+-- 4. نافذة السجل والقائمة والخروج بنصوص واضحة ومرتفعة التباين
+-------------------------------------------------------------------------
+local menuOverlay = Instance.new("TextButton")
+menuOverlay.Name = "ChronicleOverlay"
+menuOverlay.Size = UDim2.new(1, 0, 1, 0)
+menuOverlay.Text = ""
+menuOverlay.AutoButtonColor = false
+menuOverlay.BackgroundColor3 = PALETTE.ObsidianVoid
+menuOverlay.BackgroundTransparency = 1
+menuOverlay.Visible = false
+menuOverlay.ZIndex = 40
+menuOverlay.Parent = gui
+
+local menuCard = Instance.new("Frame")
+menuCard.Name = "ChronicleCard"
+menuCard.Size = UDim2.new(0, 390, 0, 395)
+menuCard.Position = UDim2.new(0.5, -195, 0.5, -197)
+menuCard.Visible = false
+menuCard.ZIndex = 41
+styleRelicFrame(menuCard, PALETTE.ParchmentLight, PALETTE.ParchmentDark, PALETTE.BurnishedGold, 3.5, 14)
+addCornerRivets(menuCard, 42)
+menuCard.Parent = gui
+
+local playerBadge = Instance.new("TextLabel")
+playerBadge.Size = UDim2.new(1, -32, 0, 56)
+playerBadge.Position = UDim2.new(0, 16, 0, 14)
+playerBadge.BackgroundTransparency = 1
+playerBadge.Text = "سجل الرحالة: " .. player.DisplayName .. "\n@" .. player.Name
+playerBadge.ZIndex = 42
+enhanceLabelReadability(playerBadge, PALETTE.UiFont, 15, 20, PALETTE.InkCharcoal, PALETTE.ParchmentLight)
+playerBadge.Parent = menuCard
+
+local sealRule = Instance.new("Frame")
+sealRule.Size = UDim2.new(0.84, 0, 0, 2)
+sealRule.Position = UDim2.new(0.08, 0, 0, 76)
+sealRule.BackgroundColor3 = PALETTE.WarmBronze
+sealRule.BorderSizePixel = 0
+sealRule.ZIndex = 42
+sealRule.Parent = menuCard
+
+local function makeChronicleAction(label, yPos, cTop, cBot, textCol, borderCol, onClick)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0.84, 0, 0, 50)
+	btn.Position = UDim2.new(0.08, 0, 0, yPos)
+	btn.Text = label
+	btn.ZIndex = 42
+	styleRelicFrame(btn, cTop, cBot, borderCol, 2.2, 8)
+	enhanceLabelReadability(btn, PALETTE.UiFont, 14, 18, textCol, PALETTE.ObsidianVoid)
+	btn.Parent = menuCard
+	btn.MouseButton1Click:Connect(function()
+		playRelicSound("rbxasset://sounds/electronicpingshort.wav", 0.3, 0.75)
+		onClick()
+	end)
+	return btn
+end
+
+local isBagVisible = false
+local isMenuVisible = false
+
+local function setBagState(open)
+	isBagVisible = open
+	if open then
+		bagBackdrop.Visible = true
+		bagPanel.Visible = true
+		bagPanel.Position = UDim2.new(0.5, -280, 0.58, -177)
+		TweenService:Create(bagBackdrop, TweenInfo.new(0.22), {BackgroundTransparency = 0.58}):Play()
+		TweenService:Create(bagPanel, TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+			Position = UDim2.new(0.5, -280, 0.5, -177)
+		}):Play()
+		playRelicSound("rbxasset://sounds/uishareshort.wav", 0.4, 0.85)
+	else
+		TweenService:Create(bagBackdrop, TweenInfo.new(0.18), {BackgroundTransparency = 1}):Play()
+		local tw = TweenService:Create(bagPanel, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			Position = UDim2.new(0.5, -280, 0.55, -177)
+		})
+		tw:Play()
+		tw.Completed:Once(function()
+			if not isBagVisible then
+				bagPanel.Visible = false
+				bagBackdrop.Visible = false
+			end
+		end)
+	end
+end
+
+local function setMenuState(open)
+	isMenuVisible = open
+	if open then
+		menuOverlay.Visible = true
+		menuCard.Visible = true
+		menuCard.Position = UDim2.new(0.5, -195, 0.44, -197)
+		TweenService:Create(menuOverlay, TweenInfo.new(0.22), {BackgroundTransparency = 0.62}):Play()
+		TweenService:Create(menuCard, TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+			Position = UDim2.new(0.5, -195, 0.5, -197)
+		}):Play()
+		playRelicSound("rbxasset://sounds/uishareshort.wav", 0.45, 0.75)
+	else
+		TweenService:Create(menuOverlay, TweenInfo.new(0.18), {BackgroundTransparency = 1}):Play()
+		local tw = TweenService:Create(menuCard, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			Position = UDim2.new(0.5, -195, 0.47, -197)
+		})
+		tw:Play()
+		tw.Completed:Once(function()
+			if not isMenuVisible then
+				menuCard.Visible = false
+				menuOverlay.Visible = false
+			end
+		end)
+	end
+end
+
+local function toggleToolEquip(tool)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	if tool.Parent == char then
+		hum:UnequipTools()
+	else
+		hum:EquipTool(tool)
+	end
+end
+
+local function getCollectedTools()
+	local list = {}
+	local seen = {}
+	local bp = player:FindFirstChild("Backpack")
+	local char = player.Character
+	if bp then
+		for _, item in ipairs(bp:GetChildren()) do
+			if item:IsA("Tool") and not seen[item] then
+				seen[item] = true
+				table.insert(list, item)
+			end
+		end
+	end
+	if char then
+		for _, item in ipairs(char:GetChildren()) do
+			if item:IsA("Tool") and not seen[item] then
+				seen[item] = true
+				table.insert(list, item)
+			end
+		end
+	end
+	table.sort(list, function(a, b) return a.Name < b.Name end)
+	return list
+end
+
+local function createToolSlot(parent, tool, size, zIndex, indexBadgeText, closeOnEquip)
+	local equipped = (tool.Parent == player.Character)
+
+	local slot = Instance.new("TextButton")
+	slot.Name = tool.Name
+	slot.Size = size
+	slot.Text = ""
+	slot.ZIndex = zIndex
+	styleRelicFrame(
+		slot,
+		equipped and PALETTE.BurnishedGold or PALETTE.AncientIron,
+		equipped and PALETTE.WarmBronze or PALETTE.ObsidianVoid,
+		equipped and PALETTE.InkCharcoal or PALETTE.WarmBronze,
+		equipped and 2.5 or 2,
+		8
+	)
+	slot.Parent = parent
+
+	local icon = Instance.new("ImageLabel")
+	icon.Name = "ToolIcon"
+	icon.Size = UDim2.new(0, 42, 0, 42)
+	icon.Position = UDim2.new(0.5, -21, 0, 7)
+	icon.BackgroundTransparency = 1
+	icon.Image = getToolIcon(tool)
+	icon.ScaleType = Enum.ScaleType.Fit
+	icon.ZIndex = zIndex + 1
+	icon.Parent = slot
+
+	if indexBadgeText then
+		local numLbl = Instance.new("TextLabel")
+		numLbl.Size = UDim2.new(0, 18, 0, 18)
+		numLbl.Position = UDim2.new(0, 4, 0, 3)
+		numLbl.BackgroundTransparency = 1
+		numLbl.Text = indexBadgeText
+		numLbl.ZIndex = zIndex + 2
+		enhanceLabelReadability(
+			numLbl,
+			PALETTE.UiFont,
+			11,
+			14,
+			equipped and PALETTE.InkCharcoal or PALETTE.TextGold,
+			equipped and PALETTE.ParchmentLight or PALETTE.ObsidianVoid
+		)
+		numLbl.Parent = slot
+	end
+
+	local nameLbl = Instance.new("TextLabel")
+	nameLbl.Name = "ToolName"
+	nameLbl.Size = UDim2.new(1, -8, 0, 22)
+	nameLbl.Position = UDim2.new(0, 4, 1, -25)
+	nameLbl.BackgroundTransparency = 1
+	nameLbl.Text = tool.Name
+	nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	nameLbl.ZIndex = zIndex + 1
+	enhanceLabelReadability(
+		nameLbl,
+		PALETTE.UiFont,
+		11,
+		14,
+		equipped and PALETTE.InkCharcoal or PALETTE.TextBright,
+		equipped and PALETTE.ParchmentLight or PALETTE.ObsidianVoid
+	)
+	nameLbl.Parent = slot
+
+	slot.MouseButton1Click:Connect(function()
+		toggleToolEquip(tool)
+		if closeOnEquip then
+			setBagState(false)
+		end
+	end)
+end
+
+local function rebuildInventoryViews()
+	local tools = getCollectedTools()
+	bagOpenBtn.Text = "📜\nالحقيبة (" .. tostring(#tools) .. ")"
+
+	for _, child in ipairs(hotbarSlotsFrame:GetChildren()) do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+
+	for i = 1, math.min(#tools, 5) do
+		createToolSlot(hotbarSlotsFrame, tools[i], UDim2.new(0, 76, 0, 76), 12, tostring(i), false)
+	end
+
+	for _, child in ipairs(bagScroll:GetChildren()) do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+
+	local filter = string.lower(bagSearchBox.Text)
+	local shownCount = 0
+
+	for _, tool in ipairs(tools) do
+		if filter == "" or string.find(string.lower(tool.Name), filter, 1, true) then
+			shownCount += 1
+			createToolSlot(bagScroll, tool, UDim2.new(0, 118, 0, 112), 33, nil, true)
+		end
+	end
+
+	local rows = math.max(1, math.ceil(shownCount / 4))
+	bagScroll.CanvasSize = UDim2.new(0, 0, 0, rows * 124)
+end
+
+makeChronicleAction("استكمال المسير", 96, PALETTE.AncientIron, PALETTE.ObsidianVoid, PALETTE.TextBright, PALETTE.WarmBronze, function()
+	setMenuState(false)
+end)
+
+makeChronicleAction("فتح خزانة الأدوات", 158, PALETTE.AncientIron, PALETTE.ObsidianVoid, PALETTE.TextGold, PALETTE.BurnishedGold, function()
+	setMenuState(false)
+	task.wait(0.1)
+	setBagState(true)
+end)
+
+makeChronicleAction("إعادة بعث الجسد (Reset)", 220, PALETTE.AncientIron, PALETTE.ObsidianVoid, PALETTE.TextBright, PALETTE.WarmBronze, function()
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.Health = 0
+	end
+	setMenuState(false)
+end)
+
+makeChronicleAction("طي السجل ومغادرة العالم", 282, PALETTE.CrimsonSeal, PALETTE.CrimsonDark, PALETTE.TextBright, PALETTE.BurnishedGold, function()
+	player:Kick("لقد طويت صفحتك وغادرت هذا العالم العتيق.")
+end)
+
+bagOpenBtn.MouseButton1Click:Connect(function()
+	if isMenuVisible then setMenuState(false) end
+	setBagState(not isBagVisible)
+end)
+
+closeBagBtn.MouseButton1Click:Connect(function()
+	setBagState(false)
+end)
+
+bagBackdrop.MouseButton1Click:Connect(function()
+	setBagState(false)
+end)
+
+menuTriggerBtn.MouseButton1Click:Connect(function()
+	if isBagVisible then setBagState(false) end
+	setMenuState(not isMenuVisible)
+end)
+
+menuOverlay.MouseButton1Click:Connect(function()
+	setMenuState(false)
+end)
+
+bagSearchBox:GetPropertyChangedSignal("Text"):Connect(rebuildInventoryViews)
+
+GuiService.MenuOpened:Connect(function()
+	if isBagVisible then setBagState(false) end
+	setMenuState(true)
+end)
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+	if input.KeyCode == Enum.KeyCode.B then
+		if isMenuVisible then setMenuState(false) end
+		setBagState(not isBagVisible)
+	elseif input.KeyCode == Enum.KeyCode.M then
+		if isBagVisible then setBagState(false) end
+		setMenuState(not isMenuVisible)
+	elseif input.KeyCode == Enum.KeyCode.Escape then
+		if isBagVisible then
+			setBagState(false)
+		elseif isMenuVisible then
+			setMenuState(false)
+		end
+	else
+		local numKeys = {
+			[Enum.KeyCode.One] = 1,
+			[Enum.KeyCode.Two] = 2,
+			[Enum.KeyCode.Three] = 3,
+			[Enum.KeyCode.Four] = 4,
+			[Enum.KeyCode.Five] = 5
+		}
+		local idx = numKeys[input.KeyCode]
+		if idx then
+			local tools = getCollectedTools()
+			if tools[idx] then
+				toggleToolEquip(tools[idx])
+			end
+		end
+	end
+end)
+
+local function bindContainer(container)
+	if not container then return end
+	container.ChildAdded:Connect(function(child)
+		if child:IsA("Tool") then rebuildInventoryViews() end
+	end)
+	container.ChildRemoved:Connect(function(child)
+		if child:IsA("Tool") then rebuildInventoryViews() end
+	end)
+end
+
+bindContainer(player:FindFirstChild("Backpack"))
+player.CharacterAdded:Connect(function(char)
+	bindContainer(player:WaitForChild("Backpack"))
+	bindContainer(char)
+	rebuildInventoryViews()
+end)
+if player.Character then
+	bindContainer(player.Character)
+end
+
+rebuildInventoryViews()

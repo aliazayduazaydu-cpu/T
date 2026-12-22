@@ -1,6 +1,5 @@
 --//========================================================================//--
---// GOD SCRIPTING HUB - 1000+ LINES FULL BUILD
---// Sources: ملف ماب مقصود.txt, Icons.txt, Welding.txt
+--// GOD SCRIPTING HUB - COMPLETE BUILD (WORKING TOGGLES + MOBILE BTN + FULL)
 --//========================================================================//--
 
 local Players = (cloneref and cloneref(game:GetService("Players"))) or game:GetService("Players")
@@ -8,12 +7,11 @@ local RunService = (cloneref and cloneref(game:GetService("RunService"))) or gam
 local TweenService = (cloneref and cloneref(game:GetService("TweenService"))) or game:GetService("TweenService")
 local UserInputService = (cloneref and cloneref(game:GetService("UserInputService"))) or game:GetService("UserInputService")
 local CoreGui = (cloneref and cloneref(game:GetService("CoreGui"))) or game:GetService("CoreGui")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local LocalPlayer = Players.LocalPlayer
 
 --//========================================================================//--
---// 1. FULL ICONS REGISTRY (FROM Icons.txt + VERIFIED)
+--// 1. FULL ICONS REGISTRY
 --//========================================================================//--
 local Icons = {
 	["verified_big"] = "rbxassetid://11478378840",
@@ -842,7 +840,7 @@ local Icons = {
 --//========================================================================//--
 local Config = {
 	HubName = "GOD SCRIPTING HUB",
-	Version = "v3.0 • Full 1000+ Lines",
+	Version = "v4.0 • Working Toggles & Mobile",
 	SafeZonePath = { "Zones", "SafeZone" },
 	FarmDistance = 3.8,
 	FarmHeight = 0,
@@ -885,7 +883,7 @@ local State = {
 }
 
 --//========================================================================//--
---// 3. REMOTE AUDIT LIST (FROM MAP FILE)
+--// 3. REMOTE AUDIT LIST
 --//========================================================================//--
 local MapRemoteAudit = {
 	{ Path = "ReplicatedStorage.Packet.RemoteEvent", Role = "Combat (Signed _h32)", FarmValue = "Medium/Protected" },
@@ -1019,7 +1017,7 @@ end
 --//========================================================================//--
 --// 6. ROOT GUI & NOTIFICATIONS
 --//========================================================================//--
-local GUI_NAME = "GodHub_1000Plus_V3"
+local GUI_NAME = "GodHub_Complete_V4_Toggles"
 if CoreGui:FindFirstChild(GUI_NAME) then CoreGui[GUI_NAME]:Destroy() end
 
 local Gui = Instance.new("ScreenGui")
@@ -1113,7 +1111,7 @@ local vLevel = makeStat("Level", 103)
 local vXP = makeStat("Server.XP", 135)
 
 --//========================================================================//--
---// 8. MAIN WINDOW & NAVIGATION
+--// 8. MAIN WINDOW & MOBILE BUTTON
 --//========================================================================//--
 local Win = Instance.new("Frame")
 Win.Size = UDim2.fromOffset(636, 416)
@@ -1122,6 +1120,19 @@ Win.Active = true
 Win.Draggable = true
 Win.Parent = Gui
 styleR2L(Win, 14, Color3.fromRGB(70, 72, 79), Color3.fromRGB(22, 23, 26), Color3.fromRGB(4, 4, 5))
+
+local MobileToggle = Instance.new("TextButton")
+MobileToggle.Size = UDim2.fromOffset(64, 34)
+MobileToggle.Position = UDim2.new(0, 14, 0, 14)
+MobileToggle.Text = "HUB"
+MobileToggle.Active = true
+MobileToggle.Draggable = true
+MobileToggle.Parent = Gui
+styleR2L(MobileToggle, 9, Color3.fromRGB(90, 92, 100), Color3.fromRGB(28, 29, 32), Color3.fromRGB(8, 8, 9))
+prepText(MobileToggle, 12, true, Enum.TextXAlignment.Center)
+MobileToggle.MouseButton1Click:Connect(function()
+	Win.Visible = not Win.Visible
+end)
 
 local Header = Instance.new("Frame")
 Header.Size = UDim2.new(1, 0, 0, 44)
@@ -1240,6 +1251,7 @@ local function addBtn(parent: ScrollingFrame, txt: string, cb: () -> ())
 	local b = Instance.new("TextButton")
 	b.Size = UDim2.new(1, -4, 0, 36)
 	b.Text = ""
+	b.AutoButtonColor = false
 	b.Parent = parent
 	styleR2L(b, 8)
 
@@ -1250,18 +1262,81 @@ local function addBtn(parent: ScrollingFrame, txt: string, cb: () -> ())
 	l.Parent = b
 	prepText(l, 12, true, Enum.TextXAlignment.Right)
 
-	b.MouseButton1Click:Connect(cb)
+	b.MouseButton1Click:Connect(function()
+		local ok, err = pcall(cb)
+		if not ok then warn("[Btn Error - " .. txt .. "]:", err) end
+	end)
 	return b, l
 end
 
+--// Toggle مستقل ونظيف (سويتش بصري + تحديث فوري + pcall)
 local function addToggle(parent: ScrollingFrame, label: string, init: boolean, cb: (boolean) -> ())
-	local v = init
-	local b, l = addBtn(parent, label .. (v and " : ON" or " : OFF"), function()
-		v = not v
-		l.Text = label .. (v and " : ON" or " : OFF")
-		cb(v)
+	local active = init
+
+	local row = Instance.new("TextButton")
+	row.Size = UDim2.new(1, -4, 0, 38)
+	row.BackgroundColor3 = Color3.fromRGB(28, 30, 35)
+	row.BorderSizePixel = 0
+	row.AutoButtonColor = false
+	row.Text = ""
+	row.ZIndex = 12
+	row.Parent = parent
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(255, 255, 255)
+	stroke.Transparency = 0.82
+	stroke.Thickness = 1
+	stroke.Parent = row
+
+	local titleLbl = Instance.new("TextLabel")
+	titleLbl.Size = UDim2.new(1, -78, 1, 0)
+	titleLbl.Position = UDim2.fromOffset(12, 0)
+	titleLbl.BackgroundTransparency = 1
+	titleLbl.Font = Enum.Font.GothamBold
+	titleLbl.TextSize = 12
+	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+	titleLbl.TextXAlignment = Enum.TextXAlignment.Right
+	titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	titleLbl.ZIndex = 14
+	titleLbl.Parent = row
+
+	local pill = Instance.new("Frame")
+	pill.Size = UDim2.fromOffset(48, 22)
+	pill.Position = UDim2.new(1, -60, 0.5, -11)
+	pill.BorderSizePixel = 0
+	pill.ZIndex = 14
+	pill.Parent = row
+	Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
+
+	local knob = Instance.new("Frame")
+	knob.Size = UDim2.fromOffset(18, 18)
+	knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	knob.BorderSizePixel = 0
+	knob.ZIndex = 15
+	knob.Parent = pill
+	Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+
+	local function refreshUI(state: boolean)
+		titleLbl.Text = label .. (state and "  [ON]" or "  [OFF]")
+		pill.BackgroundColor3 = state and Color3.fromRGB(65, 175, 110) or Color3.fromRGB(68, 70, 76)
+		knob.Position = state and UDim2.new(1, -20, 0.5, -9) or UDim2.fromOffset(2, 2)
+		stroke.Color = state and Color3.fromRGB(110, 220, 155) or Color3.fromRGB(255, 255, 255)
+		stroke.Transparency = state and 0.45 or 0.85
+	end
+
+	refreshUI(active)
+
+	row.MouseButton1Click:Connect(function()
+		active = not active
+		refreshUI(active)
+		local ok, err = pcall(cb, active)
+		if not ok then
+			warn("[Toggle Error - " .. label .. "]:", err)
+		end
 	end)
-	return b
+
+	return row
 end
 
 local function addBox(parent: ScrollingFrame, ph: string, cb: (string) -> ())
@@ -1543,4 +1618,4 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 
-notify("GOD SCRIPTING HUB", "تم التحميل بنجاح (RightShift للإخفاء)")
+notify("GOD SCRIPTING HUB", "تم التحميل بنجاح (زر HUB أو RightShift)")

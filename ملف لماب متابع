@@ -1,0 +1,1997 @@
+اول شي مكان امان 
+workspace.Zones.SafeZone
+سوي يقدر يتنقل له
+
+ثاني شي احصائيات لاعب على يمين
+game:GetService("Players").LocalPlayer.leaderstats.Clan
+game:GetService("Players").LocalPlayer.leaderstats.Kills
+game:GetService("Players").LocalPlayer.leaderstats.Level
+game:GetService("Players").LocalPlayer.Server.XP
+
+ثالث شي ل تغير قيمه حقه بكيفك و ب عدد تبيه
+game:GetService("Players").LocalPlayer.Server.XP
+
+الي بعده تكبير حجم hitbox  لاعبين بدون حد أقصى 
+
+الي بعده بعض سكربتات في ماب سويهن في شي مفيد
+-- Script Path: game:GetService("StarterPlayer").StarterCharacterScripts.HDAdminStarterCharacter
+-- Took 0.6s to decompile.
+-- Executor: Delta (1.1.750.2046)
+
+-- Decompiled using ByteFall
+-- discord.gg/pHTnqmmWzk
+local v1 = require(game:GetService("ReplicatedStorage"):WaitForChild("HDAdminSetup", 999)):GetMain()
+v1.humanoidRigType = (v1.player.Character or v1.player.CharacterAdded:Wait()):WaitForChild("Humanoid").RigType
+wait(1)
+
+for k, _ in pairs(v1.commandSpeeds) do
+    if v1.commandsActive[k] then
+        v1.commandsActive[k] = nil
+        v1:GetModule("cf"):ActivateClientCommand(k)
+    end
+end
+
+-- Script Path: game:GetService("StarterPlayer").StarterCharacterScripts.FlyLoader
+-- Took 0.58s to decompile.
+-- Executor: Delta (1.1.750.2046)
+
+-- Decompiled using ByteFall
+-- discord.gg/pHTnqmmWzk
+require(script.Fly).New(script.Parent)
+
+-- Script Path: game:GetService("StarterPlayer").StarterCharacterScripts.AimScript.LocalScript
+-- Took 0.53s to decompile.
+-- Executor: Delta (1.1.750.2046)
+
+-- Decompiled using ByteFall
+-- discord.gg/pHTnqmmWzk
+local LocalPlayer = game:GetService("Players").LocalPlayer
+local targetFilter = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+local remoteFunction = script.Parent:WaitForChild("RemoteFunction")
+local mouse = LocalPlayer:GetMouse()
+mouse.TargetFilter = targetFilter
+
+function remoteFunction.OnClientInvoke()
+    local CurrentCamera = workspace.CurrentCamera
+    local HitPosition = mouse.Hit.Position
+    local currentCameraCameraSubject = CurrentCamera.CameraSubject
+
+    return CurrentCamera.CFrame, HitPosition, currentCameraCameraSubject
+end
+
+-- Script Path: game:GetService("StarterPlayer").StarterCharacterScripts.Combat
+-- Took 0.96s to decompile.
+-- Executor: Delta (1.1.750.2046)
+
+-- Decompiled using ByteFall
+-- discord.gg/pHTnqmmWzk
+local replicatedStorage = game:GetService("ReplicatedStorage")
+local userInputService = game:GetService("UserInputService")
+
+game:GetService("ContentProvider")
+game:GetService("ContextActionService")
+
+local tweenService = game:GetService("TweenService")
+
+game:GetService("SoundService")
+game:GetService("RunService")
+game:GetService("Players")
+
+local modules = script:WaitForChild("Modules")
+local CurrentCamera = workspace.CurrentCamera
+local LocalPlayer = game.Players.LocalPlayer
+local settings = LocalPlayer:WaitForChild("Settings")
+local scriptParent = script.Parent
+local torso = scriptParent:WaitForChild("Torso")
+local humanoid = scriptParent:WaitForChild("Humanoid")
+local humanoidRootPart = scriptParent:WaitForChild("HumanoidRootPart")
+local animator = humanoid:WaitForChild("Animator")
+local animations = script:WaitForChild("Animations")
+local cameraShake = require(modules:WaitForChild("CameraShake"))
+local smoothShiftLock = require(modules:WaitForChild("SmoothShiftLock"))
+local raycastHitboxV4 = require(replicatedStorage:WaitForChild("RaycastHitboxV4"))
+local lockOn = require(modules:WaitForChild("LockOn"))
+local styles = require(replicatedStorage:WaitForChild("Styles"))
+local packet = require(replicatedStorage:WaitForChild("Packet"))
+local v20 = replicatedStorage:WaitForChild("GetUI"):Invoke()
+
+smoothShiftLock:Start()
+
+local v21 = cameraShake.new()
+v21:Start()
+
+local v22 = packet("A", packet.Any, packet.Buffer)
+
+game:GetService("HttpService")
+
+local function _mul32(p1, p2)
+    local n1 = p1 % 65536
+    local n2 = math.floor(p1 / 65536) % 65536
+    local n3 = p2 % 65536
+    local n4 = math.floor(p2 / 65536) % 65536
+
+    return (n1 * n3 + (n1 * n4 + n2 * n3) % 65536 * 65536) % 4294967296
+end
+
+local function _h32(p1, p2)
+    local n1 = p2 % 4294967296
+
+    for i = 1, #p1 do
+        local v5 = bit32.bxor(n1, string.byte(p1, i))
+        local n2 = v5 % 65536
+        local n3 = math.floor(v5 / 65536) % 65536
+
+        n1 = (n2 * 403 + (n2 * 256 + n3 * 403) % 65536 * 65536) % 4294967296
+    end
+
+    local v8 = bit32.bxor(n1, (bit32.rshift(n1, 16)))
+    local n4 = v8 % 65536
+    local n5 = math.floor(v8 / 65536) % 65536
+
+    n1 = (n4 * 51819 + (n4 * 34283 + n5 * 51819) % 65536 * 65536) % 4294967296
+    v8 = bit32.bxor(n1, (bit32.rshift(n1, 13)))
+    n4 = v8 % 65536
+    n5 = math.floor(v8 / 65536) % 65536
+    n1 = (n4 * 44597 + (n4 * 49842 + n5 * 44597) % 65536 * 65536) % 4294967296
+
+    return bit32.bxor(n1, (bit32.rshift(n1, 16))) % 4294967296
+end
+
+local function _HASH(p1)
+    return string.format("%08x%08x", _h32(p1, 2166136261), (_h32(p1, 2654435761)))
+end
+
+local t1 = { "Type", "SlamType", "Position", "Limb", "Hit", "Humanoid" }
+
+local function _canon(p1)
+    local t2 = {}
+
+    for _, v in ipairs(t1) do
+        local v5 = p1[v]
+
+        if v5 ~= nil then
+            local typeName = typeof(v5)
+            local v7 = if typeName == "Instance" then v5.Name elseif typeName == "Vector3" then string.format(
+                "%.2f,%.2f,%.2f",
+                v5.X,
+                v5.Y,
+                v5.Z
+            ) elseif typeName == "number" then string.format("%.4g", v5) else tostring(v5)
+            local n1 = #t2 + 1
+            local s1 = v .. "=" .. v7
+
+            t2[n1] = s1
+        end
+    end
+
+    return table.concat(t2, "&")
+end
+
+local k = nil
+
+local function _getSeed()
+    if not k then
+        k = LocalPlayer:GetAttribute("K")
+
+        if not k then
+            repeat
+                task.wait()
+            until LocalPlayer:GetAttribute("K")
+
+            k = LocalPlayer:GetAttribute("K")
+        end
+    end
+
+    return k
+end
+
+local n1 = 0
+
+local function SecureFire(p1)
+    local v2 = _getSeed()
+    local n2 = math.floor(workspace:GetServerTimeNow() * 1000 + 0.5) / 1000
+
+    if n2 <= n1 then
+        n2 = n1 + 0.001
+    end
+
+    n1 = n2
+
+    local s1 = v2 .. "|" .. tostring((math.floor(n2 / 6)))
+
+    s1 = string.format("%08x%08x", _h32(s1, 2166136261), (_h32(s1, 2654435761)))
+        .. "#"
+        .. string.format("%.3f", n2)
+        .. "#"
+        .. _canon(p1)
+    v22:Fire({
+        p = p1,
+        t = n2,
+        s = string.format("%08x%08x", _h32(s1, 2166136261), (_h32(s1, 2654435761)))
+    }, buffer.create(math.random(2, 7)))
+end
+
+game:GetService("RunService")
+
+local CurrentCamera2 = workspace.CurrentCamera
+local players = game:GetService("Players")
+local runService = game:GetService("RunService")
+local LocalPlayer2 = players.LocalPlayer
+local CurrentCamera3 = workspace.CurrentCamera
+local vectorValue = Vector3.new(0, 0, 0)
+local vectorValue2 = Vector3.new(0, 0, 0)
+
+tick()
+
+local u39 = false
+local u40 = false
+local u41 = false
+local u42 = nil
+
+local function GetCharacterParts()
+    local Character = LocalPlayer2.Character
+
+    if Character then
+        local humanoid = Character:FindFirstChildOfClass("Humanoid")
+        local torso = Character:FindFirstChild("Torso")
+        local humanoidRootPart = Character:FindFirstChild("HumanoidRootPart")
+
+        if humanoid and torso and humanoidRootPart then
+            return Character, humanoid, torso, humanoidRootPart
+        end
+    end
+end
+
+local function SetTorsoRelativeCameraAngle(p1, p2)
+    local t1 = p2 or {}
+    local v4 = t1.Offset or Vector3.new(0.8, 0.2, 0)
+    local v5 = t1.Rotation or Vector3.new(0, 0, 0)
+    local v6 = t1.Smoothness or 12
+
+    runService:UnbindFromRenderStep("TorsoRelativeCameraAngle")
+
+    if not p1 then
+        vectorValue = Vector3.new(0, 0, 0)
+        vectorValue2 = Vector3.new(0, 0, 0)
+    else
+        runService:BindToRenderStep("TorsoRelativeCameraAngle", Enum.RenderPriority.Camera.Value + 1, function(p1)
+            local Character = LocalPlayer2.Character
+            local v3
+            local v7
+            local v8
+
+            if not Character then
+                v3 = nil
+                v7 = nil
+                v8 = nil
+            else
+                local humanoid = Character:FindFirstChildOfClass("Humanoid")
+                local torso = Character:FindFirstChild("Torso")
+                local humanoidRootPart = Character:FindFirstChild("HumanoidRootPart")
+
+                if humanoid and torso and humanoidRootPart then
+                    v3 = Character
+                    v7 = humanoid
+                    v8 = torso
+                else
+                    v3 = nil
+                    v7 = nil
+                    v8 = nil
+                end
+            end
+
+            if v3 then
+                if v7.Health <= 0 then
+                    return
+                end
+
+                if not lockOn.IsActive() then
+                    local n1 = 1 - math.exp(-v6 * p1)
+                    local v13 = v8.CFrame:VectorToWorldSpace(v4)
+
+                    vectorValue = vectorValue:Lerp(v13, n1)
+                    vectorValue2 = vectorValue2:Lerp(v5, n1)
+
+                    local currentCamera3CFrame: CFrame = CurrentCamera3.CFrame
+
+                    CurrentCamera3.CFrame = CFrame.new(currentCamera3CFrame.Position + vectorValue) * currentCamera3CFrame.Rotation * CFrame.Angles(
+                        math.rad(vectorValue2.X),
+                        math.rad(vectorValue2.Y),
+                        (math.rad(vectorValue2.Z))
+                    )
+                end
+
+                return
+            end
+        end)
+    end
+end
+
+local function GetDevice()
+    local CurrentCamera4 = workspace.CurrentCamera
+    local v2 = CurrentCamera4 and CurrentCamera4.ViewportSize or Vector2.new(1920, 1080)
+    local userInputServiceTouchEnabled: boolean = userInputService.TouchEnabled
+    local userInputServiceKeyboardEnabled: boolean = userInputService.KeyboardEnabled
+    local userInputServiceMouseEnabled: boolean = userInputService.MouseEnabled
+    local userInputServiceGamepadEnabled: boolean = userInputService.GamepadEnabled
+    local userInputServiceVrEnabled: boolean = userInputService.VREnabled
+
+    if not (math.min(v2.X, v2.Y) <= 700) then
+    end
+
+    local v8 = userInputServiceTouchEnabled and math.min(v2.X, v2.Y) >= 900
+
+    if not userInputServiceTouchEnabled or userInputServiceKeyboardEnabled or userInputServiceMouseEnabled then
+        if userInputServiceGamepadEnabled then
+            return "Console"
+        end
+
+        if userInputServiceKeyboardEnabled or userInputServiceMouseEnabled then
+            return "PC"
+        end
+
+        if userInputServiceTouchEnabled then
+            return "Mobile"
+        end
+
+        return "Unknown"
+    end
+
+    return "Mobile"
+end
+
+local function GetDefaultInput(p1)
+    if p1 ~= "Attack" then
+        if p1 ~= "Grab" then
+            if p1 ~= "Dodge" then
+                if p1 ~= "Push" then
+                    if p1 == "Stomp" then
+                        if GetDevice() == "PC" then
+                            return Enum.KeyCode.F
+                        end
+
+                        return Enum.KeyCode.ButtonA
+                    end
+                elseif GetDevice() == "PC" then
+                    return Enum.KeyCode.Q
+                else
+                    return Enum.KeyCode.ButtonB
+                end
+            elseif GetDevice() == "PC" then
+                return Enum.KeyCode.Space
+            else
+                return Enum.KeyCode.ButtonL2
+            end
+        elseif GetDevice() == "PC" then
+            return Enum.KeyCode.G
+        else
+            return Enum.KeyCode.ButtonY
+        end
+    elseif GetDevice() == "PC" then
+        return Enum.UserInputType.MouseButton1
+    else
+        return Enum.KeyCode.ButtonR2
+    end
+end
+
+local function GetInput(p1)
+    local foundChild = LocalPlayer2:WaitForChild("Server"):FindFirstChild(p1)
+
+    if foundChild and foundChild:IsA("StringValue") and foundChild.Value ~= "" then
+        local v3 = Enum.KeyCode:FromName(foundChild.Value)
+
+        if v3 then
+            return v3
+        end
+
+        v3 = Enum.UserInputType:FromName(foundChild.Value)
+
+        if v3 then
+            return v3
+        end
+    end
+
+    return GetDefaultInput(p1)
+end
+
+local function DidInput(input, p2)
+    if input.KeyCode == p2 then
+        return true
+    end
+
+    if input.UserInputType == p2 then
+        return true
+    end
+end
+
+SetTorsoRelativeCameraAngle(true)
+
+local t2 = {}
+
+local connection = runService.RenderStepped:Connect(function()
+    workspace.CurrentCamera.CameraSubject = torso
+
+    if not lockOn.IsActive() then
+        workspace.CurrentCamera.CFrame = workspace.CurrentCamera.CFrame * CFrame.new(0, 1.4, 0) * CFrame.Angles(
+            0,
+            0,
+            0.00034906585039886593
+        )
+    end
+end)
+
+local t3 = { Camera = connection }
+local t4 = {
+    Combo = 1,
+    MaxCombo = 0,
+    Occupied = false,
+    Debounce = false,
+    CanWeave = false,
+    GrabDebounce = false,
+    StompDebounce = false,
+    PushDebounce = false,
+    CurrentWeaveAnimation = nil,
+    WeavedInDirection = nil,
+    WEAVE_MOVE_DEBOUNCE = nil,
+    CanAttack = false,
+    CurrentHitboxes = {}
+}
+
+script:WaitForChild("Fist"):Clone().Parent = LocalPlayer2.Backpack
+
+for iterFirst, iterSecond in v20:WaitForChild("Cooldowns"):GetChildren() do
+    if iterSecond:IsA("Frame") then
+        iterSecond:Destroy()
+    end
+end
+
+local style = LocalPlayer2:WaitForChild("Server"):WaitForChild("Style")
+local grabType = LocalPlayer2:WaitForChild("Server"):WaitForChild("GrabType")
+
+for iterFirst, iterSecond in animations:GetChildren() do
+    t2[iterSecond.Name] = {}
+
+    for iterFirst2, iterSecond2 in iterSecond:GetChildren() do
+        if iterSecond2:IsA("Animation") then
+            t2[iterSecond.Name][iterSecond2.Name] = animator:LoadAnimation(iterSecond2)
+        end
+
+        if iterSecond2:IsA("Folder") and style and style.Value == iterSecond2.Name then
+            for iterFirst3, iterSecond3 in iterSecond2:GetChildren() do
+                if iterSecond3:IsA("Animation") then
+                    t2[iterSecond.Name][iterSecond3.Name] = animator:LoadAnimation(iterSecond3)
+                end
+            end
+        end
+    end
+end
+
+local function StopAllHitboxes()
+    for iterFirst, iterSecond in t4.CurrentHitboxes do
+        iterSecond:HitStop()
+        t4.CurrentHitboxes[iterFirst] = nil
+    end
+
+    u39 = false
+end
+
+local function SlowAnimations(p1)
+    for key, value in t2 do
+        for iterFirst, iterSecond in value do
+            if iterSecond.IsPlaying then
+                iterSecond:AdjustSpeed(0.1)
+                task.delay(p1, function()
+                    iterSecond:AdjustSpeed(1.43)
+                end)
+            end
+        end
+    end
+end
+
+local function StopAllAnimations(p1)
+    if p1 and t2[p1] then
+        for iterFirst, iterSecond in t2[p1] do
+            iterSecond:Stop()
+        end
+    else
+        for key, value in t2 do
+            for iterFirst, iterSecond in value do
+                iterSecond:Stop()
+            end
+        end
+    end
+end
+
+style:GetPropertyChangedSignal("Value"):Connect(function()
+    StopAllAnimations()
+
+    for iterFirst, iterSecond in animations:GetChildren() do
+        if t2[iterSecond.Name] then
+            for iterFirst2, iterSecond2 in iterSecond:GetChildren() do
+                if iterSecond2:IsA("Folder") and style and style.Value == iterSecond2.Name then
+                    t2[iterSecond.Name] = {}
+
+                    for iterFirst3, iterSecond3 in iterSecond2:GetChildren() do
+                        if iterSecond3:IsA("Animation") then
+                            t2[iterSecond.Name][iterSecond3.Name] = animator:LoadAnimation(iterSecond3)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
+local function v66(p1)
+    if p1 then
+        local n1 = 0
+
+        for iterFirst, iterSecond in p1 do
+            n1 += 1
+        end
+
+        return n1
+    end
+end
+
+local t5 = {
+    Cooldown = function(name, p2)
+        if p2 <= 0 then
+            return
+        end
+
+        local clone = replicatedStorage:WaitForChild("UI"):WaitForChild("CDCell"):Clone()
+        local progress = clone:WaitForChild("Progress")
+        local skilName = progress:WaitForChild("SkilName")
+        local uiGradient = progress:FindFirstChildOfClass("UIGradient")
+
+        clone.Name = name
+        skilName.Text = name
+        uiGradient.Offset = Vector2.new(1, 0)
+        clone.Parent = v20:WaitForChild("Cooldowns")
+
+        for i = p2, 0, -0.1 do
+            if not clone or not clone.Parent then
+                break
+            end
+
+            local tweenInfo = TweenInfo.new(0.2, Enum.EasingStyle.Sine)
+            local vector2 = Vector2.new(i / p2, 0)
+
+            tweenService:Create(uiGradient, tweenInfo, { Offset = vector2 }):Play()
+            task.wait(0.1)
+        end
+
+        if clone and clone.Parent then
+            clone:Destroy()
+        end
+    end
+}
+
+local t6 = {
+    PlayWeaveAnimation = function(weavedInDirection, p2)
+        local currentWeaveAnimation = t2.Weave[weavedInDirection]
+
+        if currentWeaveAnimation and (not scriptParent:FindFirstChild("PVP") or scriptParent:FindFirstChild("PVP").Value == true) then
+            if scriptParent:GetAttribute("WeaveStun") then
+                if t4.CurrentWeaveAnimation and t4.CurrentWeaveAnimation.IsPlaying then
+                    t4.CurrentWeaveAnimation:Stop()
+                end
+
+                for iterFirst, iterSecond in scriptParent:GetDescendants() do
+                    if iterSecond:IsA("BodyPosition") then
+                        iterSecond:Destroy()
+                    end
+                end
+
+                t4.CanWeave = false
+            elseif not t4.WEAVE_MOVE_DEBOUNCE then
+                if t4.CurrentWeaveAnimation and t4.CurrentWeaveAnimation.IsPlaying then
+                    t4.CurrentWeaveAnimation:Stop()
+                end
+
+                t4.CurrentWeaveAnimation = currentWeaveAnimation
+                currentWeaveAnimation:Play(0.15)
+
+                for iterFirst, iterSecond in scriptParent:GetDescendants() do
+                    if iterSecond:IsA("BodyPosition") then
+                        iterSecond:Destroy()
+                    end
+                end
+
+                t4.WEAVE_MOVE_DEBOUNCE = true
+                t4.WeavedInDirection = weavedInDirection
+
+                local bodyPosition = Instance.new("BodyPosition")
+                bodyPosition.Position = p2.Position
+                bodyPosition.MaxForce = Vector3.new(30000, 0, 30000)
+                bodyPosition.P = 80
+                bodyPosition.D = 0
+                bodyPosition.Parent = humanoidRootPart
+                game.Debris:AddItem(bodyPosition, 0.2)
+                SecureFire({ Type = "Weave" })
+                t5.Cooldown("WEAVE", 0.45)
+
+                for iterFirst, iterSecond in scriptParent:GetDescendants() do
+                    if iterSecond:IsA("BodyPosition") then
+                        iterSecond:Destroy()
+                    end
+                end
+
+                t4.WEAVE_MOVE_DEBOUNCE = false
+            end
+        end
+    end
+}
+
+game.StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, true)
+
+for iterFirst, iterSecond in {
+    WeaveCombo = function()
+        local weaveCombo = v20:WaitForChild("WeaveCombo")
+        local combo = weaveCombo:WaitForChild("Combo")
+        local u3 = nil
+
+        local function v4()
+            if u3 then
+                task.cancel(u3)
+                u3 = nil
+            end
+
+            if scriptParent:GetAttribute("WeaveCombo") then
+                u3 = task.spawn(function()
+                    if scriptParent:GetAttribute("WeaveCombo") then
+                        combo.Text = "X" .. scriptParent:GetAttribute("WeaveCombo")
+                        combo.Visible = true
+                    else
+                        combo.Visible = false
+                    end
+
+                    local weaveCombo2: any = scriptParent:GetAttribute("WeaveCombo")
+
+                    weaveCombo.Position = UDim2.new(0.28, 0, 0.519, 0)
+                    weaveCombo.Size = UDim2.new(0.2, 0, 0.2, 0)
+                    weaveCombo.Rotation = 0
+                    combo.Rotation = 0
+
+                    local v2 = Random.new():NextNumber(-0.005, 0.01)
+                    local v3 = Random.new():NextNumber(-0.005, 0.01)
+
+                    weaveCombo.Visible = true
+
+                    for iterFirst, value in {
+                        { 10, Color3.fromRGB(255, 0, 0) },
+                        { 5, Color3.fromRGB(255, 171, 69) },
+                        { 3, Color3.fromRGB(181, 255, 97) },
+                        { 0, Color3.fromRGB(13, 255, 0) }
+                    } do
+                        if weaveCombo2 >= value[1] then
+                            tweenService:Create(combo, TweenInfo.new(0.5, Enum.EasingStyle.Quad), {
+                                TextColor3 = value[2]
+                            }):Play()
+                            break
+                        end
+                    end
+
+                    tweenService:Create(combo, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
+                        Rotation = math.random(-8, 8)
+                    }):Play()
+
+                    local uDim2 = UDim2.new(0.28 + v2, 0, 0.519 + v2, 0)
+                    local uDim22 = UDim2.new(0.2 + v3, 0, 0.2 + v3, 0)
+                    local randomNumber = math.random(-4, 4)
+
+                    tweenService:Create(weaveCombo, TweenInfo.new(0.2), {
+                        Position = uDim2,
+                        Size = uDim22,
+                        Rotation = randomNumber
+                    }):Play()
+                    task.wait(1.8)
+                    tweenService:Create(combo, TweenInfo.new(0.5, Enum.EasingStyle.Quad), {
+                        Rotation = 0
+                    }):Play()
+
+                    local t1 = {
+                        Position = UDim2.new(0.28, 0, 0.519, 0),
+                        Size = UDim2.new(0.2, 0, 0.2, 0),
+                        Rotation = 0
+                    }
+
+                    tweenService:Create(weaveCombo, TweenInfo.new(0.2), t1):Play()
+                end)
+            end
+        end
+
+        scriptParent.AttributeChanged:Connect(function()
+            if not scriptParent:GetAttribute("WeaveCombo") then
+                local t1 = {
+                    Position = UDim2.new(0.28, 0, 0.519, 0),
+                    Size = UDim2.new(0.2, 0, 0.2, 0),
+                    Rotation = 0
+                }
+
+                tweenService:Create(weaveCombo, TweenInfo.new(0.2), t1):Play()
+                task.wait(0.08)
+
+                if not scriptParent:GetAttribute("WeaveCombo") then
+                    weaveCombo.Visible = false
+                end
+            elseif scriptParent:GetAttribute("WeaveCombo") then
+                v4()
+            end
+        end)
+    end,
+    Combo = function()
+        local combo = v20:WaitForChild("Combo")
+        local damage = combo:WaitForChild("Damage")
+        local combo2 = combo:WaitForChild("Combo")
+        local line = combo:WaitForChild("Line")
+        local u5 = nil
+
+        local function v6()
+            if u5 then
+                task.cancel(u5)
+                u5 = nil
+            end
+
+            if scriptParent:GetAttribute("HitCombo") then
+                u5 = task.spawn(function()
+                    if scriptParent:GetAttribute("Combo") then
+                        combo2.Text = "X" .. scriptParent:GetAttribute("Combo")
+                        combo2.Visible = true
+                    else
+                        combo2.Visible = false
+                    end
+
+                    local hitCombo: any = scriptParent:GetAttribute("HitCombo")
+                    local s1 = hitCombo .. " DMG"
+
+                    damage.Text = s1
+                    damage.TextColor3 = Color3.fromRGB(255, 255, 255)
+                    line.Size = UDim2.new(0, 0, -0.031, 0)
+                    combo.Position = UDim2.new(0.321, 0, 0.313, 0)
+                    combo.Size = UDim2.new(0.2, 0, 0.2, 0)
+                    combo.Rotation = 0
+                    combo2.Rotation = 0
+
+                    local v3 = Random.new():NextNumber(-0.01, 0.005)
+
+                    s1 = Random.new():NextNumber(-0.02, 0.005)
+                    combo.Visible = true
+
+                    for iterFirst, value in {
+                        { 100, Color3.fromRGB(255, 0, 0) },
+                        { 95, Color3.fromRGB(255, 60, 60) },
+                        { 85, Color3.fromRGB(255, 87, 87) },
+                        { 60, Color3.fromRGB(255, 255, 71) },
+                        { 50, Color3.fromRGB(255, 171, 69) },
+                        { 35, Color3.fromRGB(181, 255, 97) },
+                        { 25, Color3.fromRGB(161, 255, 99) },
+                        { 15, Color3.fromRGB(132, 255, 94) },
+                        { 10, Color3.fromRGB(57, 255, 87) },
+                        { 0, Color3.fromRGB(13, 255, 0) }
+                    } do
+                        if hitCombo >= value[1] then
+                            tweenService:Create(damage, TweenInfo.new(0.4, Enum.EasingStyle.Quad), {
+                                TextColor3 = value[2]
+                            }):Play()
+                            tweenService:Create(combo2, TweenInfo.new(0.5, Enum.EasingStyle.Quad), {
+                                TextColor3 = value[2]
+                            }):Play()
+                            break
+                        end
+                    end
+
+                    tweenService:Create(line, TweenInfo.new(0.1, Enum.EasingStyle.Quad), {
+                        Size = UDim2.new(0.914, 0, -0.031, 0),
+                        BackgroundTransparency = 0
+                    }):Play()
+                    tweenService:Create(combo2, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
+                        Rotation = math.random(-8, 8)
+                    }):Play()
+
+                    local uDim2 = UDim2.new(0.321 + v3, 0, 0.313 + v3, 0)
+                    local uDim23 = UDim2.new(0.2 + s1, 0, 0.2 + s1, 0)
+                    local randomNumber = math.random(-4, 4)
+
+                    tweenService:Create(combo, TweenInfo.new(0.2), {
+                        Position = uDim2,
+                        Size = uDim23,
+                        Rotation = randomNumber
+                    }):Play()
+                    task.wait(1.8)
+                    tweenService:Create(line, TweenInfo.new(0.1, Enum.EasingStyle.Quad), {
+                        Size = UDim2.new(0.89, 0, -0.031, 0),
+                        BackgroundTransparency = 0.2
+                    }):Play()
+                    tweenService:Create(combo2, TweenInfo.new(0.5, Enum.EasingStyle.Quad), {
+                        Rotation = 0
+                    }):Play()
+
+                    local t1 = {
+                        Position = UDim2.new(0.321, 0, 0.313, 0),
+                        Size = UDim2.new(0.2, 0, 0.2, 0),
+                        Rotation = 0
+                    }
+
+                    tweenService:Create(combo, TweenInfo.new(0.2), t1):Play()
+                end)
+            end
+        end
+
+        scriptParent.AttributeChanged:Connect(function()
+            if not scriptParent:GetAttribute("HitCombo") then
+                local t1 = {
+                    Position = UDim2.new(0.321, 0, 0.313, 0),
+                    Size = UDim2.new(0.2, 0, 0.2, 0),
+                    Rotation = 0
+                }
+
+                tweenService:Create(combo, TweenInfo.new(0.2), t1):Play()
+                task.wait(0.08)
+
+                if not scriptParent:GetAttribute("HitCombo") then
+                    combo.Visible = false
+                end
+            elseif scriptParent:GetAttribute("HitCombo") then
+                v6()
+            end
+        end)
+    end,
+    FistConnection = function()
+        script.Parent:WaitForChild("Knocked"):GetPropertyChangedSignal("Value"):Connect(function()
+            if script.Parent.Knocked.Value then
+                game.StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+
+                for iterFirst, iterSecond in scriptParent:GetChildren() do
+                    if iterSecond:IsA("Tool") then
+                        iterSecond.Parent = LocalPlayer2.Backpack
+                    end
+                end
+            else
+                game.StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, true)
+            end
+        end)
+        humanoid.Died:Connect(function()
+            if u42 then
+                lockOn.ToggleLockOn(u42, false)
+                u42 = nil
+            end
+
+            for iterFirst, iterSecond in scriptParent:GetChildren() do
+                if iterSecond:IsA("Tool") then
+                    iterSecond:Destroy()
+                end
+            end
+
+            v20.Mobile.Visible = false
+            v20.NonMobile.Visible = false
+            StopAllAnimations()
+
+            for iterFirst, iterSecond in t4.CurrentHitboxes do
+                iterSecond:HitStop()
+                t4.CurrentHitboxes[iterFirst] = nil
+            end
+
+            u39 = false
+            smoothShiftLock:MouseLock(false)
+            t4.Debounce = false
+            t4.CanAttack = false
+            t4.CanWeave = false
+            humanoid.WalkSpeed = game.StarterPlayer.CharacterWalkSpeed
+
+            if t4.CurrentWeaveAnimation and t4.CurrentWeaveAnimation.IsPlaying then
+                t4.CurrentWeaveAnimation:Stop()
+                t4.CurrentWeaveAnimation = nil
+
+                if humanoidRootPart:FindFirstChildOfClass("BodyPosition") then
+                    humanoidRootPart:FindFirstChildOfClass("BodyPosition"):Destroy()
+                end
+            end
+        end)
+        scriptParent.AttributeChanged:Connect(function()
+            if scriptParent:GetAttribute("WeaveStun") then
+                if t4.CurrentWeaveAnimation and t4.CurrentWeaveAnimation.IsPlaying then
+                    t4.CurrentWeaveAnimation:Stop()
+                end
+
+                for iterFirst, iterSecond in scriptParent:GetDescendants() do
+                    if iterSecond:IsA("BodyPosition") then
+                        iterSecond:Destroy()
+                    end
+                end
+
+                t4.CanWeave = false
+            end
+        end)
+        scriptParent.ChildAdded:Connect(function(p1: Instance)
+            if p1.Name == "BUSY" and not p1:GetAttribute("Ignore") then
+                game.StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+                StopAllAnimations()
+
+                for iterFirst, iterSecond in t4.CurrentHitboxes do
+                    iterSecond:HitStop()
+                    t4.CurrentHitboxes[iterFirst] = nil
+                end
+
+                u39 = false
+                smoothShiftLock:MouseLock(false)
+                t4.Debounce = false
+                t4.CanWeave = false
+                humanoid.WalkSpeed = game.StarterPlayer.CharacterWalkSpeed
+
+                if t4.CurrentWeaveAnimation and t4.CurrentWeaveAnimation.IsPlaying then
+                    t4.CurrentWeaveAnimation:Stop()
+                    t4.CurrentWeaveAnimation = nil
+
+                    if humanoidRootPart:FindFirstChildOfClass("BodyPosition") then
+                        humanoidRootPart:FindFirstChildOfClass("BodyPosition"):Destroy()
+                    end
+                end
+            end
+        end)
+        LocalPlayer2.Backpack.ChildAdded:Connect(function(p1)
+            if p1.Name == "Fist" then
+                if u42 then
+                    lockOn.ToggleLockOn(u42, false)
+                    u42 = nil
+                end
+
+                StopAllAnimations()
+
+                for iterFirst, iterSecond in t4.CurrentHitboxes do
+                    iterSecond:HitStop()
+                    t4.CurrentHitboxes[iterFirst] = nil
+                end
+
+                u39 = false
+                smoothShiftLock:MouseLock(false)
+                t4.Debounce = false
+                t4.CanAttack = false
+                t4.CanWeave = false
+                humanoid.WalkSpeed = game.StarterPlayer.CharacterWalkSpeed
+
+                if t4.CurrentWeaveAnimation and t4.CurrentWeaveAnimation.IsPlaying then
+                    t4.CurrentWeaveAnimation:Stop()
+                    t4.CurrentWeaveAnimation = nil
+
+                    if humanoidRootPart:FindFirstChildOfClass("BodyPosition") then
+                        humanoidRootPart:FindFirstChildOfClass("BodyPosition"):Destroy()
+                        return
+                    end
+                end
+
+                v20.Mobile.Visible = false
+                v20.NonMobile.Visible = false
+            end
+        end)
+        LocalPlayer2.Backpack.ChildRemoved:Connect(function(p1)
+            if p1.Name == "Fist" and p1.Parent == scriptParent then
+                local anim = t2.Idles.Anim
+                local anim2 = t2.Equips.Anim
+                anim2:Play()
+                anim2:GetMarkerReachedSignal("Load"):Once(function()
+                    anim:Play()
+                    anim2:Stop()
+                    v21:Play("M1Swing")
+                end)
+                anim2.Stopped:Once(function()
+                    if p1.Parent ~= LocalPlayer2.Backpack and not anim.IsPlaying then
+                        anim:Play()
+                    end
+                end)
+                t4.CanAttack = true
+                smoothShiftLock:MouseLock(true)
+
+                if GetDevice() == "Mobile" then
+                    v20.Mobile.Visible = true
+                else
+                    v20.NonMobile.Visible = true
+                end
+            end
+        end)
+    end,
+    CombatInput = function()
+        local function DoPush()
+            if scriptParent:FindFirstChild("PVP").Value == true
+                and not scriptParent:FindFirstChild("Weapon")
+                and t4.CanAttack == true
+                and not scriptParent:FindFirstChild("Stun")
+                and not scriptParent:GetAttribute("HitStun")
+                and not scriptParent:FindFirstChild("BUSY")
+                and not u40
+                and t4.PushDebounce ~= true
+                and not t4.CanWeave then
+                t4.PushDebounce = true
+                u41 = true
+
+                local u1 = false
+                local v2 = t2.Shoves["1"]
+
+                if scriptParent:GetAttribute("Saitama") then
+                    v2 = t2.Misc.SaitamaSwipe
+                end
+
+                StopAllAnimations("M1s")
+
+                local bodyPosition = nil
+                local t1 = { "Right Arm", "Left Arm", "HumanoidRootPart" }
+                local u5 = false
+
+                v2:Play()
+                v2:GetMarkerReachedSignal("Start"):Once(function()
+                    SecureFire({ Limb = scriptParent.Torso, Type = "Swing" })
+                    task.spawn(function()
+                        bodyPosition = Instance.new("BodyPosition")
+
+                        local v1 = bodyPosition
+                        v1.Position = (humanoidRootPart.CFrame * CFrame.new(0, 0, -2.15)).Position
+                        bodyPosition.MaxForce = Vector3.new(30000, 0, 30000)
+                        bodyPosition.P = 60
+                        bodyPosition.D = 0
+                        bodyPosition.Parent = humanoidRootPart
+                    end)
+
+                    for key, value in t1 do
+                        t4.CurrentHitboxes[value] = raycastHitboxV4.new(scriptParent:FindFirstChild(value))
+
+                        local v3 = t4.CurrentHitboxes[value]
+                        local connection = nil
+
+                        connection = v3.OnHit:Connect(function(p1, humanoid, _)
+                            if u5 ~= true then
+                                u5 = true
+
+                                if u42 ~= humanoid.Parent then
+                                    u42 = humanoid.Parent
+                                    lockOn.ToggleLockOn(humanoid.Parent, true)
+                                end
+
+                                SecureFire({
+                                    Hit = p1,
+                                    Humanoid = humanoid,
+                                    Position = p1.Position,
+                                    Type = "Push",
+                                    Limb = scriptParent:FindFirstChild(value)
+                                })
+                                connection:Disconnect()
+
+                                for iterFirst, iterSecond in t4.CurrentHitboxes do
+                                    iterSecond:HitStop()
+                                    t4.CurrentHitboxes[iterFirst] = nil
+                                end
+
+                                u39 = false
+                            end
+                        end)
+                        v3:HitStart()
+                        v21:Play("M1Land")
+                    end
+                end)
+                v2:GetMarkerReachedSignal("End"):Once(function(_)
+                    if bodyPosition then
+                        bodyPosition:Destroy()
+                    end
+
+                    u1 = true
+
+                    for iterFirst, iterSecond in t4.CurrentHitboxes do
+                        iterSecond:HitStop()
+                        t4.CurrentHitboxes[iterFirst] = nil
+                    end
+
+                    u39 = false
+                    u41 = false
+                    t5.Cooldown("PUSH", 6.2)
+                    t4.PushDebounce = false
+                end)
+                v2.Ended:Once(function()
+                    if bodyPosition then
+                        bodyPosition:Destroy()
+                    end
+
+                    if u1 ~= true then
+                        u41 = false
+                        t5.Cooldown("PUSH", 6.2)
+                        t4.PushDebounce = false
+                    end
+                end)
+            end
+        end
+
+        local function DoStomp()
+            if scriptParent:FindFirstChild("PVP").Value == true
+                and t4.CanAttack == true
+                and not scriptParent:FindFirstChild("Stun")
+                and not scriptParent:GetAttribute("HitStun")
+                and not scriptParent:FindFirstChild("BUSY")
+                and not u41
+                and t4.StompDebounce ~= true
+                and not t4.CanWeave then
+                t4.StompDebounce = true
+                u40 = true
+
+                local u1 = false
+                local v2 = t2.Stomps["1"]
+
+                StopAllAnimations("M1s")
+                v2:Play()
+                v2:GetMarkerReachedSignal("Start"):Once(function(p1)
+                    local u2 = false
+
+                    t4.CurrentHitboxes[p1] = raycastHitboxV4.new(scriptParent:FindFirstChild(p1))
+
+                    local v3 = t4.CurrentHitboxes[p1]
+                    local connection = nil
+
+                    SecureFire({ Limb = scriptParent:FindFirstChild(p1), Type = "Swing" })
+                    connection = v3.OnHit:Connect(function(p2, humanoid, _)
+                        if u2 ~= true then
+                            u2 = true
+
+                            if u42 ~= humanoid.Parent then
+                                u42 = humanoid.Parent
+                                lockOn.ToggleLockOn(humanoid.Parent, true)
+                            end
+
+                            SecureFire({
+                                Hit = p2,
+                                Humanoid = humanoid,
+                                Position = p2.Position,
+                                Type = "Stomp",
+                                Limb = scriptParent:FindFirstChild(p1)
+                            })
+                            connection:Disconnect()
+
+                            for iterFirst, iterSecond in t4.CurrentHitboxes do
+                                iterSecond:HitStop()
+                                t4.CurrentHitboxes[iterFirst] = nil
+                            end
+
+                            u39 = false
+                        end
+                    end)
+                    v3:HitStart()
+                    v21:Play("M1Swing")
+                end)
+                v2:GetMarkerReachedSignal("End"):Once(function(_)
+                    u1 = true
+
+                    for iterFirst, iterSecond in t4.CurrentHitboxes do
+                        iterSecond:HitStop()
+                        t4.CurrentHitboxes[iterFirst] = nil
+                    end
+
+                    u39 = false
+                    u40 = false
+                    t5.Cooldown("STOMP", 2)
+                    t4.StompDebounce = false
+                end)
+                v2.Ended:Once(function()
+                    if u1 ~= true then
+                        u40 = false
+                        t5.Cooldown("STOMP", 2)
+                        t4.StompDebounce = false
+                    end
+                end)
+            end
+        end
+
+        local function DoPunch()
+            if scriptParent:FindFirstChild("PVP").Value == true
+                and t4.CanAttack == true
+                and not scriptParent:FindFirstChild("Stun")
+                and not scriptParent:GetAttribute("HitStun")
+                and not scriptParent:FindFirstChild("BUSY")
+                and not u40
+                and not u41 then
+                local m1s = t2.M1s
+                local v3
+
+                if not m1s then
+                    v3 = nil
+                else
+                    local n1 = 0
+
+                    for iterFirst, iterSecond in m1s do
+                        n1 += 1
+                    end
+
+                    v3 = n1
+                end
+
+                t4.MaxCombo = v3
+
+                if t4.Debounce ~= true and not t4.CanWeave then
+                    t4.Debounce = true
+
+                    local u6 = false
+
+                    if t4.Combo > t4.MaxCombo then
+                        t4.Combo = 1
+                    end
+
+                    for iterFirst, iterSecond in t4.CurrentHitboxes do
+                        iterSecond:HitStop()
+                        t4.CurrentHitboxes[iterFirst] = nil
+                    end
+
+                    u39 = false
+
+                    if t2.Equips.Anim.IsPlaying then
+                        t2.Equips.Anim:Stop()
+                    end
+
+                    local v9 = t2.M1s[tostring(t4.Combo)]
+
+                    StopAllAnimations("M1s")
+                    u39 = true
+                    v9:Play()
+
+                    local n2 = 1.45
+                    local n3 = 1.72
+
+                    if styles[style.Value].Speed ~= nil then
+                        n3 = styles[style.Value].Speed
+                        n2 = styles[style.Value].Speed - 0.12
+                    end
+
+                    if styles[style.Value] and styles[style.Value].Buff ~= nil then
+                        n2 += styles[style.Value].Buff
+                        n3 += styles[style.Value].Buff
+                    end
+
+                    if styles[style.Value] and styles[style.Value].Nerf ~= nil then
+                        n2 -= styles[style.Value].Nerf
+                        n3 -= styles[style.Value].Nerf
+                    end
+
+                    if (game:GetService("MarketplaceService"):UserOwnsGamePassAsync(LocalPlayer2.UserId, 1889134302) or LocalPlayer2:WaitForChild("Server"):WaitForChild("HasFasterAttacks").Value == true) and settings:FindFirstChild("Faster Attacks").Value == true then
+                        if t4.Combo > 2 then
+                            v9:AdjustSpeed(n2 + 0.1)
+                        else
+                            v9:AdjustSpeed(n3 + 0.2)
+                        end
+                    elseif t4.Combo > 2 then
+                        v9:AdjustSpeed(n2 - 0.2)
+                    else
+                        v9:AdjustSpeed(n3 - 0.1)
+                    end
+
+                    v9:GetMarkerReachedSignal("Start"):Once(function(p1)
+                        t4.CurrentHitboxes[p1] = raycastHitboxV4.new(scriptParent:FindFirstChild(p1))
+                        SecureFire({ Limb = scriptParent:FindFirstChild(p1), Type = "Swing" })
+
+                        local v2 = t4.CurrentHitboxes[p1]
+                        local connection = nil
+                        local u4 = false
+
+                        connection = v2.OnHit:Connect(function(p2, humanoid, _)
+                            if u4 ~= true then
+                                u4 = true
+
+                                if u42 ~= humanoid.Parent then
+                                    u42 = humanoid.Parent
+                                    lockOn.ToggleLockOn(humanoid.Parent, true)
+                                end
+
+                                SecureFire({
+                                    Hit = p2,
+                                    Humanoid = humanoid,
+                                    Position = p2.Position,
+                                    Type = "Input",
+                                    Limb = scriptParent:FindFirstChild(p1)
+                                })
+                                connection:Disconnect()
+                                v2:HitStop()
+                            end
+                        end)
+                        v2:HitStart()
+                        v21:Play("M1Swing")
+                    end)
+                    v9:GetMarkerReachedSignal("Stop"):Once(function(p1)
+                        u6 = true
+                        u39 = false
+
+                        if t4.CurrentHitboxes[p1] then
+                            t4.CurrentHitboxes[p1]:HitStop()
+                            t4.CurrentHitboxes[p1] = nil
+                        end
+
+                        t4.Debounce = false
+                    end)
+                    v9.Ended:Once(function()
+                        if u6 ~= true then
+                            for iterFirst, iterSecond in t4.CurrentHitboxes do
+                                iterSecond:HitStop()
+                                t4.CurrentHitboxes[iterFirst] = nil
+                            end
+
+                            u39 = false
+                            t4.Debounce = false
+                        end
+                    end)
+
+                    local v12 = t4
+                    v12.Combo += 1
+                end
+            end
+        end
+
+        local function DoGrab()
+            if scriptParent:FindFirstChild("PVP").Value == true
+                and not scriptParent:FindFirstChild("Weapon")
+                and t4.CanAttack == true
+                and not scriptParent:FindFirstChild("Stun")
+                and not scriptParent:GetAttribute("HitStun")
+                and not scriptParent:FindFirstChild("BUSY")
+                and not u40
+                and not u41
+                and t4.GrabDebounce ~= true
+                and not t4.CanWeave then
+                t4.GrabDebounce = true
+
+                local u1 = false
+                local v2 = t2.Grabs[grabType.Value]
+
+                StopAllAnimations("M1s")
+                v2:Play()
+
+                local t1 = { "Right Arm", "Left Arm", "HumanoidRootPart" }
+
+                v2:GetMarkerReachedSignal("Start"):Once(function()
+                    local u1 = false
+
+                    for key, value in t1 do
+                        t4.CurrentHitboxes[value] = raycastHitboxV4.new(scriptParent:FindFirstChild(value))
+
+                        local v4 = t4.CurrentHitboxes[value]
+                        local connection = nil
+
+                        connection = v4.OnHit:Connect(function(p1, humanoid, _)
+                            if u1 ~= true then
+                                u1 = true
+
+                                if u42 ~= humanoid.Parent then
+                                    u42 = humanoid.Parent
+                                    lockOn.ToggleLockOn(humanoid.Parent, true)
+                                end
+
+                                SecureFire({
+                                    Hit = p1,
+                                    Humanoid = humanoid,
+                                    Position = p1.Position,
+                                    Type = "Grab"
+                                })
+                                connection:Disconnect()
+
+                                for iterFirst, iterSecond in t4.CurrentHitboxes do
+                                    iterSecond:HitStop()
+                                    t4.CurrentHitboxes[iterFirst] = nil
+                                end
+
+                                u39 = false
+                            end
+                        end)
+                        v4:HitStart()
+                        v21:Play("M1Swing")
+                    end
+                end)
+                v2:GetMarkerReachedSignal("End"):Once(function(_)
+                    if u1 ~= true then
+                        u1 = true
+
+                        for iterFirst, iterSecond in t4.CurrentHitboxes do
+                            iterSecond:HitStop()
+                            t4.CurrentHitboxes[iterFirst] = nil
+                        end
+
+                        u39 = false
+                        t5.Cooldown("SLAM", 18)
+                        t4.GrabDebounce = false
+                    end
+                end)
+                v2.Ended:Once(function()
+                    if u1 ~= true then
+                        u1 = true
+
+                        for iterFirst, iterSecond in t4.CurrentHitboxes do
+                            iterSecond:HitStop()
+                            t4.CurrentHitboxes[iterFirst] = nil
+                        end
+
+                        u39 = false
+                        t5.Cooldown("SLAM", 18)
+                        t4.GrabDebounce = false
+                    end
+                end)
+            end
+        end
+
+        v20:FindFirstChild("Mobile"):FindFirstChild("Stomp").MouseButton1Up:Connect(function()
+            if v20:FindFirstChild("Mobile"):FindFirstChild("Stomp"):GetAttribute("Edit") ~= true then
+                DoStomp()
+            end
+        end)
+        v20:FindFirstChild("Mobile"):FindFirstChild("Push").MouseButton1Up:Connect(function()
+            if v20:FindFirstChild("Mobile"):FindFirstChild("Push"):GetAttribute("Edit") ~= true then
+                DoPush()
+            end
+        end)
+        v20:FindFirstChild("Mobile"):FindFirstChild("Grab").MouseButton1Up:Connect(function()
+            if v20:FindFirstChild("Mobile"):FindFirstChild("Grab"):GetAttribute("Edit") ~= true then
+                DoGrab()
+            end
+        end)
+        v20:FindFirstChild("Mobile"):FindFirstChild("Punch").MouseButton1Up:Connect(function()
+            if v20:FindFirstChild("Mobile"):FindFirstChild("Punch"):GetAttribute("Edit") ~= true then
+                DoPunch()
+            end
+        end)
+        v20:FindFirstChild("Mobile"):FindFirstChild("Weave").MouseButton1Down:Connect(function()
+            if not scriptParent:FindFirstChild("Stun") then
+                t4.CanWeave = true
+                humanoid.WalkSpeed = 0
+            end
+        end)
+        v20:FindFirstChild("Mobile"):FindFirstChild("Weave").MouseButton1Up:Connect(function()
+            t4.CanWeave = false
+            humanoid.WalkSpeed = game.StarterPlayer.CharacterWalkSpeed
+
+            if t4.CurrentWeaveAnimation and t4.CurrentWeaveAnimation.IsPlaying then
+                t4.CurrentWeaveAnimation:Stop()
+                t4.CurrentWeaveAnimation = nil
+
+                if humanoidRootPart:FindFirstChildOfClass("BodyPosition") then
+                    humanoidRootPart:FindFirstChildOfClass("BodyPosition"):Destroy()
+                end
+            end
+        end)
+        userInputService.InputBegan:Connect(function(input: InputObject, gameProcessedEvent: boolean)
+            if not gameProcessedEvent and t4.CanAttack == true then
+                local v3 = GetInput("Dodge")
+
+                if input.KeyCode == v3 and true or input.UserInputType == v3 and true or nil then
+                    t4.CanWeave = true
+                    humanoid.WalkSpeed = 0
+                end
+
+                v3 = GetInput("Grab")
+
+                if input.KeyCode == v3 and true or input.UserInputType == v3 and true or nil then
+                    DoGrab()
+                end
+
+                v3 = GetInput("Attack")
+
+                if input.KeyCode == v3 and true or input.UserInputType == v3 and true or nil then
+                    DoPunch()
+                end
+
+                v3 = GetInput("Stomp")
+
+                if input.KeyCode == v3 and true or input.UserInputType == v3 and true or nil then
+                    DoStomp()
+                end
+
+                v3 = GetInput("Push")
+
+                if input.KeyCode == v3 and true or input.UserInputType == v3 and true or nil then
+                    DoPush()
+                end
+            end
+        end)
+        userInputService.InputEnded:Connect(function(input: InputObject)
+            local v2 = GetInput("Dodge")
+
+            if input.KeyCode == v2 and true or input.UserInputType == v2 and true or nil then
+                t4.CanWeave = false
+                humanoid.WalkSpeed = game.StarterPlayer.CharacterWalkSpeed
+
+                if t4.CurrentWeaveAnimation and t4.CurrentWeaveAnimation.IsPlaying then
+                    t4.CurrentWeaveAnimation:Stop()
+                    t4.CurrentWeaveAnimation = nil
+
+                    if humanoidRootPart:FindFirstChildOfClass("BodyPosition") then
+                        humanoidRootPart:FindFirstChildOfClass("BodyPosition"):Destroy()
+                    end
+                end
+            end
+        end)
+    end,
+    Moving = function()
+        runService.RenderStepped:Connect(function()
+            local v1 = humanoidRootPart.CFrame:VectorToObjectSpace(humanoid.MoveDirection)
+            local x = v1.X
+            local z = v1.Z
+
+            if scriptParent:GetAttribute("HitStun") then
+                humanoid.WalkSpeed = 7
+            elseif u40 then
+                humanoid.WalkSpeed = 3
+            elseif u41 then
+                humanoid.WalkSpeed = 2
+            elseif scriptParent.HumanoidRootPart:FindFirstChild("Push") then
+                humanoid.WalkSpeed = 0
+            elseif scriptParent:GetAttribute("Parry") then
+                humanoid.WalkSpeed = 8.5
+            elseif t4.CurrentWeaveAnimation and t4.CurrentWeaveAnimation.IsPlaying then
+                humanoid.WalkSpeed = 0
+            else
+                humanoid.WalkSpeed = game.StarterPlayer.CharacterWalkSpeed
+
+                if humanoid.Health <= 50 then
+                    humanoid.WalkSpeed = game.StarterPlayer.CharacterWalkSpeed - 2.5
+                end
+
+                if humanoid.Health <= 20 then
+                    humanoid.WalkSpeed = game.StarterPlayer.CharacterWalkSpeed - 3.5
+                end
+
+                if humanoid.Health <= 10 then
+                    humanoid.WalkSpeed = game.StarterPlayer.CharacterWalkSpeed - 4.5
+                end
+            end
+
+            if t4.CanWeave then
+                if z == 0 and x == 0 then
+                    if t4.CurrentWeaveAnimation and t4.CurrentWeaveAnimation.IsPlaying then
+                        t4.CurrentWeaveAnimation:Stop()
+                        t4.CurrentWeaveAnimation = nil
+                    end
+
+                    if humanoidRootPart:FindFirstChildOfClass("BodyPosition") then
+                        humanoidRootPart:FindFirstChildOfClass("BodyPosition"):Destroy()
+                    end
+                elseif z > 0.5 or z < -0.5 then
+                    if z < 0 then
+                        t6.PlayWeaveAnimation("Forward", humanoidRootPart.CFrame * CFrame.new(0, 0, -1.15))
+                    else
+                        t6.PlayWeaveAnimation("Backward", humanoidRootPart.CFrame * CFrame.new(0, 0, 1.15))
+                    end
+                elseif x > 0.5 or x < -0.5 then
+                    if x > 0 then
+                        t6.PlayWeaveAnimation("Right", humanoidRootPart.CFrame * CFrame.new(2.15, 0, 0))
+                    else
+                        t6.PlayWeaveAnimation("Left", humanoidRootPart.CFrame * CFrame.new(-2.15, 0, 0))
+                    end
+                end
+            end
+        end)
+    end,
+    ButtonTweens = function()
+        for iterFirst, iterSecond in v20:WaitForChild("Mobile"):GetChildren() do
+            if iterSecond:IsA("ImageButton") then
+                iterSecond:SetAttribute("OriginSize", iterSecond.Size)
+                iterSecond.MouseLeave:Connect(function()
+                    tweenService:Create(iterSecond, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
+                        Size = iterSecond:GetAttribute("OriginSize")
+                    }):Play()
+                end)
+                iterSecond.MouseButton1Down:Connect(function()
+                    if not iterSecond:GetAttribute("Edit") then
+                        local originSize = iterSecond:GetAttribute("OriginSize")
+                        local tweenInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad)
+                        local uDim2 = UDim2.new(originSize.X.Scale - 0.03, 0, originSize.Y.Scale - 0.03, 0)
+
+                        tweenService:Create(iterSecond, tweenInfo, { Size = uDim2 }):Play()
+                    end
+                end)
+                iterSecond.MouseButton1Up:Connect(function()
+                    if not iterSecond:GetAttribute("Edit") then
+                        tweenService:Create(iterSecond, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
+                            Size = iterSecond:GetAttribute("OriginSize")
+                        }):Play()
+                    end
+                end)
+            end
+        end
+    end
+} do
+    iterSecond()
+end
+
+warn("--// COMBAT LOADED \\--")
+
+
+الي بعده remote  داخل ماب دور على يفيد في أوتو فارم فقط
+
+workspace.Live.yuseff5here.AimScript.RemoteFunction
+
+----------------------------------------
+
+workspace.Live.Huseyin7095.AimScript.RemoteFunction
+
+----------------------------------------
+
+Rblx_heval78.AimScript.RemoteFunction
+
+----------------------------------------
+
+workspace.Live.Soy_Verificado900scr.AimScript.RemoteFunction
+
+----------------------------------------
+
+workspace.Live.hdhjjlawe.AimScript.RemoteFunction
+
+----------------------------------------
+
+workspace.Live.pastel1239011.AimScript.RemoteFunction
+
+----------------------------------------
+
+workspace.Live.Skaypookie4321.AimScript.RemoteFunction
+
+----------------------------------------
+
+workspace.Live.mortisbs127.AimScript.RemoteFunction
+
+----------------------------------------
+
+FERLANDO_ALONSO.AimScript.RemoteFunction
+
+----------------------------------------
+
+workspace.Live.Stardancer787.AimScript.RemoteFunction
+
+----------------------------------------
+
+lilou59872.AimScript.RemoteFunction
+
+----------------------------------------
+
+Elizek74.AimScript.RemoteFunction
+
+----------------------------------------
+
+Jonny_7490.AimScript.RemoteFunction
+
+----------------------------------------
+
+ReplicatedStorage.Packet.RemoteEvent
+
+----------------------------------------
+
+ReplicatedStorage.Flying.Events.BindFly
+
+----------------------------------------
+
+ReplicatedStorage.Flying.Events.SpawnVFX
+
+----------------------------------------
+
+ReplicatedStorage.Flying.Events.Whiz
+
+----------------------------------------
+
+ReplicatedStorage.ArmAimRemote
+
+----------------------------------------
+
+ReplicatedStorage.BindFly
+
+----------------------------------------
+
+ReplicatedStorage.FlyFX
+
+----------------------------------------
+
+ReplicatedStorage.Replicate
+
+----------------------------------------
+
+ReplicatedStorage.UpdateClanInfo
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.UpdateSavedVersion
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ActivateClientCommand
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.AddEmoteDetail
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.BecomeControlled
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.BindAudioEmitter
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.BulkPurchaseFinished
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ChangeMainVariable
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ChangeSetting
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ChangeStat
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ChartsHttpNotice
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.CheckOffer
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.Clear
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.CreateAlert
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.CreateBanMenu
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.CreateCommandMenu
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.CreateEmotesMenu
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.CreateLog
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.CreateMenu
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.CreatePollMenu
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.DeactivateClientCommand
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.Error
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ExecuteAlert
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ExecuteBroadcast
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ExecuteClientCommand
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ExecutePoll
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.FadeInIcon
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.FavoriteUGC
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ForceBubbleChat
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ForceChat
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.GetAnimationId
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.GetEmotes
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.GetLocalDate
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.GetPing
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.GlobalAnnouncement
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.Hint
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.InsertStat
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.JoinGroup
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.Message
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.Notice
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.PlaySoundInstance
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.PromptGamepass
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.PurchaseAccessory
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.RankChanged
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.RemovePermRank
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.RemoveStat
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ReplicateEffect
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ReplicationEffectClientCommand
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ReplyToPrivateMessage
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.RequestCommand
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.RequestCommandModification
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.RequestCommandSilent
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.RestoreDefaultSettings
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.RetrieveAlertData
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.RetrieveBanland
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.RetrieveBroadcastData
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.RetrieveData
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.RetrieveGamepasses
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.RetrieveOfferStartTime
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.RetrievePollData
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.RetrieveRanksInfo
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.RetrieveServerRanks
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.SetCameraSubject
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.SetCoreGuiEnabled
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.SetResetButtonCallbackEnabled
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ShowBannedUser
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ShowCommands
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ShowPage
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ShowWarning
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.SystemMessage
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.UndoCommand
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.UpdateBanland
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.UpdateIceBlock
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.UpdatePageBoostStatus
+
+----------------------------------------
+
+ReplicatedStorage.HDAdminHDClient.Signals.ViewPlayer
+
+----------------------------------------
+
+StarterPlayer.StarterCharacterScripts.AimScript.RemoteFunction
+
+الي بعده icons 
+
+-- Icon: Verified
+-- Path: workspace.Leaderboards.Kills.Core.Main.Others.["220747360"].Verified
+rbxassetid://11478378840
+سويها تضهر فوق لاعب بحجم كبير
+
+الي بعده اداوات الي يصير لهن أوتو equip ل أوتو فارم لاعبين و يختار اداه قبل ما يبدأ
+game:GetService("Players").LocalPlayer.Backpack
+
+أبي esp و أوتو فارم لاعبين و ما يصير داخل أماكن حماية و تكبير hit box لاعبين  بدون حد أقصى و أوتو ضرب ب اختيار اداه و بعدها يصير و تغير سرعه لاعب و فنق لاعب مختار بنضام اخذه من ملف welding 
+
+و أبي قائمة جدا عصرية و جدا حلوه بطابع روبلوكسي جدا جميلة و عصري و تفاصيل ل ازرار داخل قائمه سوي لهن تضليل و تدرج الوان مثل هو رصاصي غامق على يمين كل ما اتجه يسار يسوده لين ما يصير اسود بكامل

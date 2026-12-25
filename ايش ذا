@@ -1,0 +1,1958 @@
+ايش ذا انا أبي بس ملف واحد ويكون local script
+
+I've built Phase 3 as the Output Bridge, in three stages. I have not run any of this in Roblox Studio, so treat it as untested until your checklist passes.
+
+What changed from the plan
+
+- Live means the list updates when you import. The plugin cannot read Output or the server directly, so you paste logs manually.
+- Copy uses a selectable text box and Ctrl+C, because plugins cannot write to the OS clipboard.
+- ArgumentSerializer runs only on the server, where the arguments are. The plugin has no copy of it, which avoids duplicating code. The plugin reads the serialized node format that it produces.
+- RemoteRegistry exists in two places with different jobs. The server version is your allow-list of monitored remotes. The plugin version tracks which remotes appear in imported logs.
+- Remote Spy strings live in RemoteSpy.lua, so Localization.lua stays unchanged.
+- Widget size is now 400×680 so the three Remote Spy areas fit. You can still resize it.
+- Main.plugin.lua is replaced in full. It adds the third tab and declares applyLanguage before use. This follows the correction I gave earlier.
+
+Folder structure
+
+Plugins/  
+└── ALAWI_ULTIMATE_INSPECTOR          (Script = Main.plugin.lua, replaced)  
+    ├── Core/  
+    │   ├── Localization              (unchanged)  
+    │   ├── ThemeManager              (unchanged)  
+    │   └── UiFactory                 (unchanged)  
+    ├── Systems/  
+    │   ├── Explorer                  (unchanged)  
+    │   ├── ViewCodes                 (unchanged)  
+    │   ├── OutputParser              (new)  
+    │   ├── RemoteLogger              (new)  
+    │   ├── RemoteRegistry            (new)  
+    │   └── RemoteSpy                 (new)  
+    └── Components/  
+        ├── SyntaxHighlighter, CodeEditor, CodeSearch, CodeToolbar, CodeTabs  (unchanged)  
+        ├── RemoteFilters             (new)  
+        ├── EventMonitor              (new)  
+        └── EventDetails              (new)  
+  
+ServerScriptService/  
+└── ALAWI_REMOTE_SPY                  (Folder, your test place only)  
+    ├── RemoteMonitor                 (Script, from RemoteMonitor.server.lua)  
+    ├── RemoteRegistry                (ModuleScript, server allow-list)  
+    ├── ArgumentSerializer            (ModuleScript)  
+    └── RemoteLogger                  (ModuleScript, server)
+
+Output format
+
+Each line is one record:
+
+[ALAWI_REMOTE_SPY] {"v":1,"type":"event","s":"a1b2c3d4","q":12,"t":1767225600123,"r":"DamageEvent","c":"RemoteEvent","p":"ReplicatedStorage.Remotes.DamageEvent","k":"event","h":"OnServerEvent","pl":{"n":"TestPlayer","id":12345},"ac":2,"a":[...],"tr":false}
+
+Other types are status (startup, missing remotes, handler changes), drop (rate-limit summary), and event. The sequence number q restarts with each session, so the plugin deduplicates on session:sequence. A gap in q means the server dropped events.
+
+
+---
+
+STAGE A — Server monitor, serializer, output format
+
+ServerScriptService/ALAWI_REMOTE_SPY/RemoteMonitor.server.lua (Script)
+
+-- RemoteMonitor.server.lua  
+-- Server instrumentation for YOUR OWN Studio test place only.  
+-- Does nothing unless RunService:IsStudio() is true.  
+-- Listens to RemoteEvent.OnServerEvent and wraps RemoteFunction.OnServerInvoke  
+-- for remotes listed in RemoteRegistry.Targets. The original handler still runs,  
+-- and its return values are passed back unchanged. Remotes are never invoked here.  
+-- Remove the whole ALAWI_REMOTE_SPY folder before publishing the game.  
+  
+local RunService = game:GetService("RunService")  
+if not RunService:IsStudio() then  
+	return  
+end  
+  
+local Registry = require(script.Parent.RemoteRegistry)  
+local Logger = require(script.Parent.RemoteLogger)  
+  
+local RESOLVE_TIMEOUT = 60  
+local HANDLER_CHECK_INTERVAL = 2  
+  
+-- state[remote] = { conns = { connection }, wrapper = function | nil }  
+local state = {}  
+  
+local function release(remote)  
+	local record = state[remote]  
+	if not record then  
+		return  
+	end  
+	state[remote] = nil  
+	for _, connection in ipairs(record.conns) do  
+		connection:Disconnect()  
+	end  
+end  
+  
+local function attachEvent(remote, info, record)  
+	local connection = remote.OnServerEvent:Connect(function(player, ...)  
+		-- pcall keeps a logging problem away from the game's own code  
+		pcall(Logger.Record, info, "event", player, ...)  
+	end)  
+	table.insert(record.conns, connection)  
+end  
+  
+-- Wraps the current OnServerInvoke handler. Returns false when no handler is set yet.  
+local function wrapInvokeHandler(remote, info, record)  
+	local original = remote.OnServerInvoke  
+	if original == nil then  
+		return false  
+	end  
+	local wrapper  
+	wrapper = function(player, ...)  
+		pcall(Logger.Record, info, "invoke", player, ...)  
+		return original(player, ...)  
+	end  
+	record.wrapper = wrapper  
+	remote.OnServerInvoke = wrapper  
+	return true  
+end  
+  
+-- Handlers can be assigned late or replaced by game code. This loop notices that,  
+-- re-wraps when needed, and reports the change through the Output bridge.  
+local function watchInvokeHandler(remote, info, record)  
+	task.spawn(function()  
+		while state[remote] == record do  
+			task.wait(HANDLER_CHECK_INTERVAL)  
+			if state[remote] ~= record then  
+				break  
+			end  
+			local current = remote.OnServerInvoke  
+			if current ~= record.wrapper then  
+				if current == nil then  
+					record.wrapper = nil  
+					Logger.Status("handler removed, monitoring paused: " .. info.path)  
+				elseif record.wrapper == nil then  
+					wrapInvokeHandler(remote, info, record)  
+					Logger.Status("handler assigned, monitoring started: " .. info.path)  
+				else  
+					wrapInvokeHandler(remote, info, record)  
+					Logger.Status("handler replaced, re-wrapped: " .. info.path)  
+				end  
+			end  
+		end  
+	end)  
+end  
+  
+local function attachRemote(remote, info)  
+	if state[remote] then  
+		return  
+	end  
+	local record = { conns = {}, wrapper = nil }  
+	state[remote] = record  
+  
+	if info.class == "RemoteEvent" then  
+		attachEvent(remote, info, record)  
+		Logger.Status("monitoring RemoteEvent: " .. info.path)  
+	else  
+		if wrapInvokeHandler(remote, info, record) then  
+			Logger.Status("monitoring RemoteFunction: " .. info.path)  
+		else  
+			Logger.Status("RemoteFunction has no OnServerInvoke yet, waiting: " .. info.path)  
+		end  
+		watchInvokeHandler(remote, info, record)  
+	end  
+  
+	table.insert(record.conns, remote.Destroying:Connect(function()  
+		Logger.Status("remote removed, monitoring stopped: " .. info.path)  
+		release(remote)  
+	end))  
+end  
+  
+Logger.Start()  
+Logger.Status("RemoteMonitor running in Studio. Registered targets: " .. #Registry.Targets)  
+  
+for _, target in ipairs(Registry.Targets) do  
+	task.spawn(function()  
+		local remote, reason = Registry.WaitFor(target.path, target.class, RESOLVE_TIMEOUT)  
+		if remote then  
+			attachRemote(remote, { name = remote.Name, class = target.class, path = target.path })  
+		else  
+			Logger.Status("not monitored: " .. target.path .. " (" .. tostring(reason) .. ")")  
+		end  
+	end)  
+end
+
+ServerScriptService/ALAWI_REMOTE_SPY/RemoteRegistry (ModuleScript)
+
+-- RemoteRegistry.lua (server, Studio only)  
+-- The explicit allow-list. Only remotes listed in Targets are ever monitored.  
+-- Paths start with a service name and use dots, e.g. ReplicatedStorage.Remotes.DamageEvent  
+  
+local Registry = {}  
+  
+-- Edit this list in YOUR test place.  
+Registry.Targets = {  
+	{ path = "ReplicatedStorage.Remotes.ExampleEvent", class = "RemoteEvent" },  
+	{ path = "ReplicatedStorage.Remotes.ExampleFunction", class = "RemoteFunction" },  
+}  
+  
+local function resolvePath(path)  
+	local segments = string.split(path, ".")  
+	local okService, current = pcall(function()  
+		return game:GetService(segments[1])  
+	end)  
+	if not okService or not current then  
+		return nil  
+	end  
+	for index = 2, #segments do  
+		current = current:FindFirstChild(segments[index])  
+		if not current then  
+			return nil  
+		end  
+	end  
+	return current  
+end  
+  
+-- Polls until the remote exists or the timeout passes. Returns instance, or nil plus a reason.  
+function Registry.WaitFor(path, class, timeout)  
+	local attempts = math.max(1, math.floor(timeout / 0.5))  
+	for _ = 1, attempts do  
+		local instance = resolvePath(path)  
+		if instance then  
+			if instance:IsA(class) then  
+				return instance, nil  
+			end  
+			return nil, "wrong class: " .. instance.ClassName  
+		end  
+		task.wait(0.5)  
+	end  
+	return nil, "not found within " .. timeout .. " seconds"  
+end  
+  
+return Registry
+
+ServerScriptService/ALAWI_REMOTE_SPY/ArgumentSerializer (ModuleScript)
+
+-- ArgumentSerializer.lua (server, Studio only)  
+-- Turns remote arguments into bounded, JSON-safe nodes.  
+-- Node fields: t (type), v (text), c (class name), n (string length), cut (text was shortened),  
+-- id (Player UserId), items = { { k, kt, n = child node } }, more (items were skipped), err.  
+-- Limits: depth, item count, total node count, string length, and argument count.  
+-- Redaction: table keys and string values that look like credentials are replaced.  
+  
+local Serializer = {}  
+  
+local MAX_ARGS = 20  
+local MAX_DEPTH = 4  
+local MAX_ITEMS = 40  
+local MAX_NODES = 300  
+local MAX_STRING = 200  
+local MAX_KEY = 80  
+local REDACTED = "[redacted]"  
+local SENSITIVE_WORDS = {  
+	"password", "passwd", "pwd", "token", "secret", "apikey", "api_key",  
+	"auth", "session", "cookie", "credential", "private", "signature", "bearer",  
+}  
+  
+local serializeNode -- forward declaration, assigned below  
+  
+local function isSensitiveName(name)  
+	local lower = string.lower(name)  
+	for _, word in ipairs(SENSITIVE_WORDS) do  
+		if string.find(lower, word, 1, true) then  
+			return true  
+		end  
+	end  
+	return false  
+end  
+  
+-- Shortens text to a byte limit without splitting a UTF-8 character.  
+local function cutText(text, limit)  
+	if #text <= limit then  
+		return text, false  
+	end  
+	local cut = string.sub(text, 1, limit)  
+	while #cut > 0 and not utf8.len(cut) do  
+		cut = string.sub(cut, 1, #cut - 1)  
+	end  
+	return cut .. "...", true  
+end  
+  
+-- Long strings with no spaces or punctuation are treated as possible tokens.  
+local function looksLikeSecret(text)  
+	return #text >= 32 and string.find(text, "[^%w_%-]") == nil  
+end  
+  
+local function serializeString(text)  
+	if not utf8.len(text) then  
+		return { t = "string", v = "[binary " .. #text .. " bytes]" }  
+	end  
+	if looksLikeSecret(text) then  
+		return { t = "string", v = REDACTED, n = #text }  
+	end  
+	local shown, cut = cutText(text, MAX_STRING)  
+	return { t = "string", v = shown, n = #text, cut = cut }  
+end  
+  
+-- Describes non-table values.  
+local function describe(value, kind)  
+	if kind == "nil" then  
+		return { t = "nil" }  
+	elseif kind == "boolean" then  
+		return { t = "boolean", v = tostring(value) }  
+	elseif kind == "number" then  
+		return { t = "number", v = tostring(value) }  
+	elseif kind == "string" then  
+		return serializeString(value)  
+	elseif kind == "Vector3" then  
+		return { t = "Vector3", v = string.format("%.3f, %.3f, %.3f", value.X, value.Y, value.Z) }  
+	elseif kind == "Vector2" then  
+		return { t = "Vector2", v = string.format("%.3f, %.3f", value.X, value.Y) }  
+	elseif kind == "CFrame" then  
+		local p = value.Position  
+		local look = value.LookVector  
+		return {  
+			t = "CFrame",  
+			v = string.format("position (%.3f, %.3f, %.3f) look (%.3f, %.3f, %.3f)",  
+				p.X, p.Y, p.Z, look.X, look.Y, look.Z),  
+		}  
+	elseif kind == "Color3" then  
+		return {  
+			t = "Color3",  
+			v = string.format("rgb(%d, %d, %d) #%02X%02X%02X",  
+				math.floor(value.R * 255 + 0.5), math.floor(value.G * 255 + 0.5),  
+				math.floor(value.B * 255 + 0.5), math.floor(value.R * 255 + 0.5),  
+				math.floor(value.G * 255 + 0.5), math.floor(value.B * 255 + 0.5)),  
+		}  
+	elseif kind == "Instance" then  
+		if value:IsA("Player") then  
+			return { t = "Player", v = value.Name, id = value.UserId }  
+		end  
+		local okName, fullName = pcall(function()  
+			return value:GetFullName()  
+		end)  
+		local shown = okName and fullName or value.Name  
+		return { t = "Instance", c = value.ClassName, v = (cutText(shown, MAX_STRING)) }  
+	elseif kind == "function" or kind == "thread" or kind == "userdata" then  
+		return { t = kind, v = "[not serialized]" }  
+	end  
+	local okText, text = pcall(tostring, value)  
+	local shown = okText and (cutText(text, MAX_STRING)) or "[unprintable]"  
+	return { t = kind, v = shown }  
+end  
+  
+local function addItem(node, key, value, depth, budget, seen)  
+	local keyType = typeof(key)  
+	local keyText = (keyType == "string") and (cutText(key, MAX_KEY)) or tostring(key)  
+	local valueNode  
+	if keyType == "string" and isSensitiveName(key) then  
+		valueNode = { t = typeof(value), v = REDACTED }  
+	else  
+		valueNode = serializeNode(value, depth + 1, budget, seen)  
+	end  
+	table.insert(node.items, { k = keyText, kt = keyType, n = valueNode })  
+end  
+  
+local function serializeTable(tbl, depth, budget, seen)  
+	if seen[tbl] then  
+		return { t = "table", v = "[circular]" }  
+	end  
+	if depth >= MAX_DEPTH then  
+		return { t = "table", v = "[depth limit]" }  
+	end  
+	seen[tbl] = true  
+	local node = { t = "table", items = {} }  
+  
+	local ok = pcall(function()  
+		local length = #tbl  
+		for index = 1, math.min(length, MAX_ITEMS) do  
+			if budget.nodes >= MAX_NODES then  
+				node.more = true  
+				break  
+			end  
+			addItem(node, index, tbl[index], depth, budget, seen)  
+		end  
+		if length > MAX_ITEMS then  
+			node.more = true  
+		end  
+		for key, value in pairs(tbl) do  
+			local isArrayKey = typeof(key) == "number" and key >= 1 and key <= length and key % 1 == 0  
+			if not isArrayKey then  
+				if #node.items >= MAX_ITEMS or budget.nodes >= MAX_NODES then  
+					node.more = true  
+					break  
+				end  
+				addItem(node, key, value, depth, budget, seen)  
+			end  
+		end  
+	end)  
+  
+	seen[tbl] = nil  
+	if not ok then  
+		node.err = "unreadable"  
+	end  
+	return node  
+end  
+  
+serializeNode = function(value, depth, budget, seen)  
+	if budget.nodes >= MAX_NODES then  
+		return { t = "truncated" }  
+	end  
+	budget.nodes += 1  
+	local kind = typeof(value)  
+	if kind == "table" then  
+		return serializeTable(value, depth, budget, seen)  
+	end  
+	return describe(value, kind)  
+end  
+  
+-- Serializes one top-level argument. Any unexpected error becomes a placeholder node.  
+local function safeNode(value, budget)  
+	local ok, node = pcall(serializeNode, value, 0, budget, {})  
+	if ok then  
+		return node  
+	end  
+	return { t = typeof(value), v = "[unserializable]" }  
+end  
+  
+-- Returns: array of nodes, real argument count, and whether the list was cut.  
+function Serializer.SerializeArgs(...)  
+	local count = select("#", ...)  
+	local budget = { nodes = 0 }  
+	local args = {}  
+	for index = 1, math.min(count, MAX_ARGS) do  
+		args[index] = safeNode((select(index, ...)), budget)  
+	end  
+	return args, count, count > MAX_ARGS  
+end  
+  
+return Serializer
+
+ServerScriptService/ALAWI_REMOTE_SPY/RemoteLogger (ModuleScript)
+
+-- RemoteLogger.lua (server, Studio only)  
+-- Builds one JSON record per monitored call and prints it as one Output line with  
+-- a fixed prefix. Enforces a per-second rate limit and a maximum line size.  
+-- The session id and sequence number let the plugin detect duplicates and drops.  
+  
+local HttpService = game:GetService("HttpService")  
+local Serializer = require(script.Parent.ArgumentSerializer)  
+  
+local Logger = {}  
+  
+local PREFIX = "[ALAWI_REMOTE_SPY]"  
+local FORMAT_VERSION = 1  
+local MAX_LINE = 7500  
+local MAX_EVENTS_PER_SECOND = 60  
+local MAX_MESSAGE = 200  
+  
+local sessionId = "none"  
+local sequence = 0  
+local windowStart = 0  
+local windowCount = 0  
+local droppedInWindow = 0  
+  
+local function nowMs()  
+	return DateTime.now().UnixTimestampMillis  
+end  
+  
+local function encode(record)  
+	return pcall(function()  
+		return HttpService:JSONEncode(record)  
+	end)  
+end  
+  
+local function writeLine(record)  
+	local ok, json = encode(record)  
+	if ok and #json > MAX_LINE and record.type == "event" then  
+		record.a = { { t = "truncated", v = "payload exceeded " .. MAX_LINE .. " characters" } }  
+		record.tr = true  
+		ok, json = encode(record)  
+	end  
+	if not ok or type(json) ~= "string" then  
+		json = '{"v":1,"type":"status","msg":"record could not be serialized"}'  
+	end  
+	print(PREFIX .. " " .. json)  
+end  
+  
+function Logger.Status(message)  
+	writeLine({  
+		v = FORMAT_VERSION,  
+		type = "status",  
+		s = sessionId,  
+		t = nowMs(),  
+		msg = string.sub(tostring(message), 1, MAX_MESSAGE),  
+	})  
+end  
+  
+function Logger.Start()  
+	local ok, guid = pcall(function()  
+		return HttpService:GenerateGUID(false)  
+	end)  
+	if ok and type(guid) == "string" then  
+		sessionId = string.sub(guid, 1, 8)  
+	else  
+		sessionId = tostring(math.random(100000, 999999))  
+	end  
+	Logger.Status("session started")  
+end  
+  
+-- info = { name, class, path }. kind = "event" (OnServerEvent) or "invoke" (OnServerInvoke).  
+function Logger.Record(info, kind, player, ...)  
+	local timestamp = nowMs()  
+	sequence += 1  
+	local seq = sequence  
+  
+	-- Window reset by wall-clock time; a summary line reports anything dropped.  
+	if timestamp - windowStart >= 1000 then  
+		if droppedInWindow > 0 then  
+			writeLine({ v = FORMAT_VERSION, type = "drop", s = sessionId, t = timestamp, n = droppedInWindow })  
+			droppedInWindow = 0  
+		end  
+		windowStart = timestamp  
+		windowCount = 0  
+	end  
+	if windowCount >= MAX_EVENTS_PER_SECOND then  
+		droppedInWindow += 1  
+		return  
+	end  
+	windowCount += 1  
+  
+	local args, argCount, truncated = Serializer.SerializeArgs(...)  
+	local record = {  
+		v = FORMAT_VERSION,  
+		type = "event",  
+		s = sessionId,  
+		q = seq,  
+		t = timestamp,  
+		r = info.name,  
+		c = info.class,  
+		p = info.path,  
+		k = kind,  
+		h = (kind == "invoke") and "OnServerInvoke" or "OnServerEvent",  
+		ac = argCount,  
+		a = args,  
+		tr = truncated,  
+	}  
+	if typeof(player) == "Instance" and player:IsA("Player") then  
+		record.pl = { n = player.Name, id = player.UserId }  
+	end  
+	writeLine(record)  
+end  
+  
+return Logger
+
+
+---
+
+STAGE B — Plugin importer, parser, dashboard core
+
+Systems/OutputParser.lua (ModuleScript)
+
+-- OutputParser.lua  
+-- Reads pasted Studio Output text. Only lines containing the fixed prefix are considered.  
+-- Counts: ignored (unrelated lines), invalid (prefixed but malformed), drops and statuses.  
+  
+local HttpService = game:GetService("HttpService")  
+  
+local Parser = {}  
+  
+Parser.PREFIX = "[ALAWI_REMOTE_SPY]"  
+local MAX_LINE = 9000  
+local VALID_CLASSES = { RemoteEvent = true, RemoteFunction = true }  
+local VALID_KINDS = { event = true, invoke = true }  
+  
+local function isInteger(value)  
+	return type(value) == "number" and value % 1 == 0  
+end  
+  
+local function validateEvent(record)  
+	return type(record.s) == "string"  
+		and isInteger(record.q)  
+		and type(record.t) == "number"  
+		and type(record.r) == "string"  
+		and VALID_CLASSES[record.c] == true  
+		and VALID_KINDS[record.k] == true  
+		and (record.ac == nil or type(record.ac) == "number")  
+		and (record.a == nil or type(record.a) == "table")  
+		and (record.pl == nil or type(record.pl) == "table")  
+end  
+  
+function Parser.ParseLine(payloadText, result)  
+	local payload = string.match(payloadText, "^%s*(.-)%s*$") or ""  
+	if #payload == 0 or #payload > MAX_LINE or string.sub(payload, 1, 1) ~= "{" then  
+		result.invalid += 1  
+		return  
+	end  
+	local ok, record = pcall(function()  
+		return HttpService:JSONDecode(payload)  
+	end)  
+	if not ok or type(record) ~= "table" then  
+		result.invalid += 1  
+		return  
+	end  
+	if record.type == "event" then  
+		if validateEvent(record) then  
+			table.insert(result.records, record)  
+		else  
+			result.invalid += 1  
+		end  
+	elseif record.type == "drop" then  
+		if isInteger(record.n) and record.n >= 0 then  
+			result.drops += record.n  
+		else  
+			result.invalid += 1  
+		end  
+	elseif record.type == "status" then  
+		if type(record.msg) == "string" then  
+			table.insert(result.statuses, record.msg)  
+		else  
+			result.invalid += 1  
+		end  
+	else  
+		result.invalid += 1  
+	end  
+end  
+  
+-- Returns { records, invalid, ignored, drops, statuses, lines }.  
+function Parser.Parse(text)  
+	local result = { records = {}, invalid = 0, ignored = 0, drops = 0, statuses = {}, lines = 0 }  
+	for line in string.gmatch((text or "") .. "\n", "([^\n]*)\n") do  
+		line = string.gsub(line, "\r", "")  
+		if line ~= "" then  
+			result.lines += 1  
+			local _, stop = string.find(line, Parser.PREFIX, 1, true)  
+			if stop then  
+				Parser.ParseLine(string.sub(line, stop + 1), result)  
+			else  
+				result.ignored += 1  
+			end  
+		end  
+	end  
+	return result  
+end  
+  
+return Parser
+
+Systems/RemoteLogger.lua (ModuleScript, plugin)
+
+-- RemoteLogger.lua (plugin)  
+-- Stores imported events. Handles duplicate detection (session + sequence),  
+-- the event limit with batched old-log cleanup, pause snapshots, filtering,  
+-- argument-tree flattening for display, and JSON / text export.  
+  
+local HttpService = game:GetService("HttpService")  
+  
+local Logger = {}  
+Logger.__index = Logger  
+  
+local TRIM_BATCH = 200  
+  
+local function buildEntry(record)  
+	local args = record.a or {}  
+	local entry = {  
+		key = tostring(record.s) .. ":" .. tostring(record.q),  
+		seq = record.q,  
+		session = record.s,  
+		time = record.t,  
+		remote = record.r,  
+		class = record.c,  
+		path = record.p or "",  
+		kind = record.k,  
+		handler = record.h or "",  
+		playerName = record.pl and tostring(record.pl.n or "?") or "server",  
+		playerId = record.pl and record.pl.id or nil,  
+		argCount = record.ac or #args,  
+		args = args,  
+		truncated = record.tr == true,  
+		raw = record,  
+	}  
+	-- Search text: names, path, player and the first few argument values.  
+	local parts = { entry.remote, entry.path, entry.playerName, entry.kind, entry.class }  
+	for index = 1, math.min(#args, 5) do  
+		local node = args[index]  
+		if type(node) == "table" and type(node.v) == "string" then  
+			table.insert(parts, string.sub(node.v, 1, 100))  
+		end  
+	end  
+	entry.searchText = string.lower(table.concat(parts, " "))  
+	return entry  
+end  
+  
+function Logger.new(maxEntries)  
+	return setmetatable({  
+		entries = {},  
+		seen = {},  
+		maxEntries = maxEntries or 2000,  
+		paused = false,  
+		snapshot = nil,  
+		pending = 0,  
+		serverDrops = 0,  
+		trimmed = 0,  
+	}, Logger)  
+end  
+  
+-- Adds one parsed record. Returns the stored entry, or nil for a duplicate.  
+function Logger:Ingest(record)  
+	local entry = buildEntry(record)  
+	if self.seen[entry.key] then  
+		return nil  
+	end  
+	self.seen[entry.key] = true  
+	table.insert(self.entries, entry)  
+	if self.paused then  
+		self.pending += 1  
+	end  
+	self:TrimIfNeeded()  
+	return entry  
+end  
+  
+-- Old-log cleanup. Removes the oldest entries in batches, so trimming is not  
+-- run on every import. Dedupe keys stay until Clear, so re-pasting old logs is still ignored.  
+function Logger:TrimIfNeeded()  
+	local overflow = #self.entries - self.maxEntries  
+	if overflow <= 0 then  
+		return  
+	end  
+	local removeCount = math.min(overflow + TRIM_BATCH, #self.entries)  
+	local kept = {}  
+	for index = removeCount + 1, #self.entries do  
+		kept[#kept + 1] = self.entries[index]  
+	end  
+	self.entries = kept  
+	self.trimmed += removeCount  
+end  
+  
+-- Pause freezes the visible list in a snapshot. Imports keep arriving and are counted as pending.  
+function Logger:SetPaused(flag)  
+	if flag == self.paused then  
+		return  
+	end  
+	self.paused = flag  
+	if flag then  
+		self.snapshot = table.clone(self.entries)  
+	else  
+		self.snapshot = nil  
+		self.pending = 0  
+	end  
+end  
+  
+function Logger:GetVisibleSource()  
+	return self.snapshot or self.entries  
+end  
+  
+function Logger:AddServerDrops(count)  
+	self.serverDrops += count  
+end  
+  
+function Logger:Clear()  
+	self.entries = {}  
+	self.seen = {}  
+	self.pending = 0  
+	self.serverDrops = 0  
+	self.trimmed = 0  
+	self.snapshot = self.paused and {} or nil  
+end  
+  
+-- Filters: { search = lowercase text, class = "all" | "RemoteEvent" | "RemoteFunction", player = lowercase text }  
+function Logger.Filter(list, filters)  
+	local result = {}  
+	local search = filters.search or ""  
+	local player = filters.player or ""  
+	local classKey = filters.class or "all"  
+	for _, entry in ipairs(list) do  
+		local classOk = classKey == "all" or entry.class == classKey  
+		local searchOk = search == "" or string.find(entry.searchText, search, 1, true) ~= nil  
+		local playerOk = player == ""  
+			or string.find(string.lower(entry.playerName), player, 1, true) ~= nil  
+			or (entry.playerId ~= nil and tostring(entry.playerId) == player)  
+		if classOk and searchOk and playerOk then  
+			table.insert(result, entry)  
+		end  
+	end  
+	return result  
+end  
+  
+-- Formats ms (UTC). Default pattern includes milliseconds.  
+function Logger.FormatTime(ms, pattern)  
+	if type(ms) ~= "number" then  
+		return "--:--:--"  
+	end  
+	local whole = math.floor(ms)  
+	local chosen = pattern or "HH:mm:ss"  
+	local ok, text = pcall(function()  
+		return DateTime.fromUnixTimestampMillis(whole):FormatUniversalTime(chosen, "en-us")  
+	end)  
+	if not ok then  
+		return "--:--:--"  
+	end  
+	if pattern == nil then  
+		text = text .. string.format(".%03d", whole % 1000)  
+	end  
+	return text  
+end  
+  
+-- Turns an argument node into display rows. expanded[path] = true opens a node.  
+-- expandAll opens everything (used for text export).  
+function Logger.FlattenNode(node, label, depth, path, expanded, expandAll, out)  
+	local hasItems = type(node.items) == "table" and #node.items > 0  
+	local open = expandAll or expanded[path] == true  
+	local text = tostring(node.t)  
+	if node.v ~= nil then  
+		text = text .. ": " .. tostring(node.v)  
+	end  
+	if node.c ~= nil then  
+		text = text .. " (" .. tostring(node.c) .. ")"  
+	end  
+	if type(node.n) == "number" then  
+		text = text .. string.format(" [%d chars%s]", node.n, node.cut and ", cut" or "")  
+	end  
+	if node.more then  
+		text = text .. " (more items not shown)"  
+	end  
+	if node.err then  
+		text = text .. " (" .. tostring(node.err) .. ")"  
+	end  
+	table.insert(out, { depth = depth, label = label, text = text, path = path, hasItems = hasItems, open = open })  
+  
+	if hasItems and open then  
+		for index, item in ipairs(node.items) do  
+			local childLabel = (item.kt == "string") and tostring(item.k) or ("[" .. tostring(item.k) .. "]")  
+			Logger.FlattenNode(item.n, childLabel, depth + 1, path .. "/" .. index, expanded, expandAll, out)  
+		end  
+	end  
+end  
+  
+function Logger.EntryToText(entry)  
+	local header = string.format("#%d  %s UTC  %s  %s  player=%s  handler=%s",  
+		entry.seq, Logger.FormatTime(entry.time), entry.class, entry.remote, entry.playerName, entry.handler)  
+	local lines = { header }  
+	if entry.path ~= "" then  
+		table.insert(lines, "  path: " .. entry.path)  
+	end  
+	table.insert(lines, string.format("  kind: %s   args: %d%s",  
+		entry.kind, entry.argCount, entry.truncated and " (truncated)" or ""))  
+	local rows = {}  
+	for index, node in ipairs(entry.args) do  
+		Logger.FlattenNode(node, "arg " .. index, 0, tostring(index), {}, true, rows)  
+	end  
+	for _, row in ipairs(rows) do  
+		table.insert(lines, string.rep("  ", row.depth + 1) .. row.label .. " = " .. row.text)  
+	end  
+	return table.concat(lines, "\n")  
+end  
+  
+function Logger.ExportText(list)  
+	local blocks = { "ALAWI ULTIMATE INSPECTOR - Remote Spy export (" .. #list .. " events)" }  
+	for _, entry in ipairs(list) do  
+		table.insert(blocks, Logger.EntryToText(entry))  
+	end  
+	return table.concat(blocks, "\n\n")  
+end  
+  
+-- Returns ok, text. Uses the original records, so the JSON matches the Output lines.  
+function Logger.ExportJson(list)  
+	local records = {}  
+	for index, entry in ipairs(list) do  
+		records[index] = entry.raw  
+	end  
+	return pcall(function()  
+		return HttpService:JSONEncode(records)  
+	end)  
+end  
+  
+return Logger
+
+Systems/RemoteRegistry.lua (ModuleScript, plugin)
+
+-- RemoteRegistry.lua (plugin)  
+-- Tracks the remotes that appear in imported logs: unique count, per-remote totals,  
+-- and a conflict flag when one name is used by both a RemoteEvent and a RemoteFunction.  
+  
+local Registry = {}  
+Registry.__index = Registry  
+  
+function Registry.new()  
+	return setmetatable({ byKey = {}, classByName = {}, conflicts = {} }, Registry)  
+end  
+  
+function Registry:Observe(entry)  
+	local key = entry.class .. "|" .. entry.remote .. "|" .. entry.path  
+	local stats = self.byKey[key]  
+	if not stats then  
+		stats = { remote = entry.remote, class = entry.class, path = entry.path, count = 0, lastSeq = 0 }  
+		self.byKey[key] = stats  
+	end  
+	stats.count += 1  
+	stats.lastSeq = entry.seq  
+  
+	local known = self.classByName[entry.remote]  
+	if known and known ~= entry.class then  
+		self.conflicts[entry.remote] = true  
+	end  
+	self.classByName[entry.remote] = entry.class  
+end  
+  
+function Registry:UniqueCount()  
+	local count = 0  
+	for _ in pairs(self.byKey) do  
+		count += 1  
+	end  
+	return count  
+end  
+  
+function Registry:HasConflicts()  
+	return next(self.conflicts) ~= nil  
+end  
+  
+function Registry:Clear()  
+	self.byKey = {}  
+	self.classByName = {}  
+	self.conflicts = {}  
+end  
+  
+return Registry
+
+Components/RemoteFilters.lua (ModuleScript)
+
+-- RemoteFilters.lua  
+-- Search box, class buttons (All / Events / Functions), and a player box.  
+-- Calls options.onChange() after typing pauses. Get() returns lowercase values for Logger.Filter.  
+  
+local Theme = require(script.Parent.Parent.Core.ThemeManager)  
+local Factory = require(script.Parent.Parent.Core.UiFactory)  
+  
+local Filters = {}  
+Filters.__index = Filters  
+  
+local CLASS_KEYS = { "all", "RemoteEvent", "RemoteFunction" }  
+local DEBOUNCE = 0.15  
+  
+local function trim(text)  
+	return string.match(text, "^%s*(.-)%s*$") or ""  
+end  
+  
+function Filters.new(parent, options)  
+	local self = setmetatable({}, Filters)  
+	self.options = options  
+	self.classKey = "all"  
+	self.debounceToken = 0  
+	self.destroyed = false  
+	self.classButtons = {}  
+  
+	self.root = Factory.Frame(parent, UDim2.new(1, -16, 0, 92), UDim2.new(0, 8, 0, 34), Theme.Panel)  
+	self.searchBox = Factory.TextBox(self.root, UDim2.new(1, -86, 0, 24), UDim2.new(0, 6, 0, 6))  
+	self.clearButton = Factory.Button(self.root, UDim2.new(0, 72, 0, 24), UDim2.new(1, -78, 0, 6), "")  
+  
+	for index, key in ipairs(CLASS_KEYS) do  
+		local button = Factory.Button(self.root, UDim2.new(1 / 3, -10, 0, 22), UDim2.new((index - 1) / 3, 6, 0, 36), "")  
+		button.MouseButton1Click:Connect(function()  
+			self:SetClass(key)  
+			self:Notify()  
+		end)  
+		self.classButtons[key] = button  
+	end  
+  
+	self.playerBox = Factory.TextBox(self.root, UDim2.new(1, -12, 0, 22), UDim2.new(0, 6, 0, 64))  
+  
+	self.searchBox:GetPropertyChangedSignal("Text"):Connect(function()  
+		self:ScheduleNotify()  
+	end)  
+	self.playerBox:GetPropertyChangedSignal("Text"):Connect(function()  
+		self:ScheduleNotify()  
+	end)  
+	self.clearButton.MouseButton1Click:Connect(function()  
+		self.searchBox.Text = ""  
+		self.playerBox.Text = ""  
+		self:SetClass("all")  
+		self:Notify()  
+	end)  
+  
+	self:PaintClass()  
+	return self  
+end  
+  
+function Filters:SetLabels(labels)  
+	self.searchBox.PlaceholderText = labels.search  
+	self.playerBox.PlaceholderText = labels.playerFilter  
+	self.clearButton.Text = labels.reset  
+	self.classButtons.all.Text = labels.classAll  
+	self.classButtons.RemoteEvent.Text = labels.classEvent  
+	self.classButtons.RemoteFunction.Text = labels.classFunction  
+end  
+  
+function Filters:SetClass(key)  
+	self.classKey = key  
+	self:PaintClass()  
+end  
+  
+function Filters:PaintClass()  
+	for key, button in pairs(self.classButtons) do  
+		local on = key == self.classKey  
+		button.BackgroundColor3 = on and Theme.RowSelected or Theme.Row  
+		button.TextColor3 = on and Theme.Text or Theme.Accent  
+	end  
+end  
+  
+function Filters:Get()  
+	return {  
+		search = string.lower(trim(self.searchBox.Text)),  
+		class = self.classKey,  
+		player = string.lower(trim(self.playerBox.Text)),  
+	}  
+end  
+  
+function Filters:ScheduleNotify()  
+	self.debounceToken += 1  
+	local token = self.debounceToken  
+	task.delay(DEBOUNCE, function()  
+		if token == self.debounceToken then  
+			self:Notify()  
+		end  
+	end)  
+end  
+  
+function Filters:Notify()  
+	if self.destroyed then  
+		return  
+	end  
+	if self.options.onChange then  
+		self.options.onChange()  
+	end  
+end  
+  
+function Filters:Destroy()  
+	self.destroyed = true  
+	self.root:Destroy()  
+end  
+  
+return Filters
+
+Components/EventMonitor.lua (ModuleScript)
+
+-- EventMonitor.lua  
+-- Scrollable event list, newest first. Shows the list that RemoteSpy passes in;  
+-- it does not filter or store anything itself. Rows are pooled and capped at MAX_ROWS.  
+  
+local Theme = require(script.Parent.Parent.Core.ThemeManager)  
+local Factory = require(script.Parent.Parent.Core.UiFactory)  
+local Logger = require(script.Parent.Parent.Systems.RemoteLogger)  
+  
+local Monitor = {}  
+Monitor.__index = Monitor  
+  
+local ROW_HEIGHT = 34  
+local MAX_ROWS = 150  
+  
+function Monitor.new(parent, options)  
+	local self = setmetatable({}, Monitor)  
+	self.options = options  
+	self.labels = {}  
+	self.rows = {}  
+	self.selectedKey = nil  
+	self.destroyed = false  
+  
+	self.root = Factory.Frame(parent, UDim2.new(1, -16, 0, 200), UDim2.new(0, 8, 0, 132), Theme.Panel)  
+	self.header = Factory.Label(self.root, UDim2.new(1, -150, 0, 16), UDim2.new(0, 8, 0, 4), "", 11, Theme.Accent, Enum.Font.GothamBold)  
+	self.pauseButton = Factory.Button(self.root, UDim2.new(0, 62, 0, 20), UDim2.new(1, -132, 0, 3), "")  
+	self.clearButton = Factory.Button(self.root, UDim2.new(0, 62, 0, 20), UDim2.new(1, -66, 0, 3), "")  
+	self.counter = Factory.Label(self.root, UDim2.new(1, -16, 0, 14), UDim2.new(0, 8, 0, 23), "", 10, Theme.SubText)  
+	self.scroll = Factory.Scroll(self.root, UDim2.new(1, -12, 1, -44), UDim2.new(0, 6, 0, 40))  
+	self.emptyLabel = Factory.Label(self.scroll, UDim2.new(1, -16, 0, 40), UDim2.new(0, 8, 0, 8), "", 11, Theme.SubText)  
+	self.emptyLabel.TextWrapped = true  
+	self.emptyLabel.TextYAlignment = Enum.TextYAlignment.Top  
+  
+	self.pauseButton.MouseButton1Click:Connect(function()  
+		if self.options.onTogglePause then  
+			self.options.onTogglePause()  
+		end  
+	end)  
+	self.clearButton.MouseButton1Click:Connect(function()  
+		if self.options.onClear then  
+			self.options.onClear()  
+		end  
+	end)  
+	return self  
+end  
+  
+function Monitor:SetLabels(labels)  
+	self.labels = labels  
+	self.header.Text = labels.monitorTitle  
+	self.pauseButton.Text = labels.pause  
+	self.clearButton.Text = labels.clear  
+	self.emptyLabel.Text = labels.empty  
+	for _, row in ipairs(self.rows) do  
+		row.key = nil -- force text rebuild in the new language  
+	end  
+end  
+  
+function Monitor:GetRow(index)  
+	local row = self.rows[index]  
+	if row then  
+		return row  
+	end  
+	local frame = Factory.Frame(self.scroll, UDim2.new(1, -6, 0, ROW_HEIGHT - 2), UDim2.new(0, 0, 0, (index - 1) * ROW_HEIGHT), Theme.Row)  
+	local title = Factory.Label(frame, UDim2.new(1, -12, 0, 16), UDim2.new(0, 6, 0, 2), "", 11, Theme.Text, Enum.Font.GothamBold)  
+	local detail = Factory.Label(frame, UDim2.new(1, -12, 0, 12), UDim2.new(0, 6, 0, 18), "", 10, Theme.SubText)  
+	local hit = Factory.Button(frame, UDim2.fromScale(1, 1), UDim2.new(), "")  
+	hit.BackgroundTransparency = 1  
+	hit.AutoButtonColor = false  
+	hit.Text = ""  
+  
+	row = { frame = frame, title = title, detail = detail, hit = hit, entry = nil, key = nil }  
+	hit.MouseButton1Click:Connect(function()  
+		if row.entry and self.options.onSelect then  
+			self.options.onSelect(row.entry)  
+		end  
+	end)  
+	self.rows[index] = row  
+	return row  
+end  
+  
+function Monitor:BindRow(row, entry)  
+	row.entry = entry  
+	row.frame.Visible = true  
+	if row.key ~= entry.key then  
+		row.key = entry.key  
+		row.title.Text = string.format("#%d  %s  [%s]", entry.seq, entry.remote,  
+			entry.class == "RemoteEvent" and "Event" or "Function")  
+		row.detail.Text = string.format("%s  %s  %s", Logger.FormatTime(entry.time), entry.playerName,  
+			string.format(self.labels.argsShort or "args %d", entry.argCount))  
+	end  
+	row.frame.BackgroundColor3 = (entry.key == self.selectedKey) and Theme.RowSelected or Theme.Row  
+end  
+  
+-- list: already filtered, oldest first. state: { paused, pending, stored, events, functions }.  
+function Monitor:Show(list, state)  
+	if self.destroyed then  
+		return  
+	end  
+	local L = self.labels  
+	self.pauseButton.Text = state.paused and L.resume or L.pause  
+	self.counter.Text = string.format(L.counter, #list, state.stored, state.events, state.functions, state.pending)  
+  
+	local count = #list  
+	local shown = math.min(count, MAX_ROWS)  
+	for index = 1, shown do  
+		self:BindRow(self:GetRow(index), list[count - index + 1]) -- newest first  
+	end  
+	for index = shown + 1, #self.rows do  
+		self.rows[index].frame.Visible = false  
+	end  
+	self.emptyLabel.Visible = count == 0  
+	self.emptyLabel.Text = (state.stored == 0) and L.empty or L.noMatch  
+	self.scroll.CanvasSize = UDim2.new(0, 0, 0, shown * ROW_HEIGHT)  
+end  
+  
+function Monitor:SetSelectedKey(key)  
+	self.selectedKey = key  
+	for _, row in ipairs(self.rows) do  
+		if row.entry then  
+			row.frame.BackgroundColor3 = (row.entry.key == key) and Theme.RowSelected or Theme.Row  
+		end  
+	end  
+end  
+  
+function Monitor:Destroy()  
+	self.destroyed = true  
+	self.root:Destroy()  
+end  
+  
+return Monitor
+
+
+---
+
+STAGE C — Event details, export, integration
+
+Components/EventDetails.lua (ModuleScript)
+
+-- EventDetails.lua  
+-- Shows the selected event: remote, path, player, handler, sequence and time,  
+-- argument types, and a collapsible argument tree. Tree rows are pooled and capped.  
+  
+local Theme = require(script.Parent.Parent.Core.ThemeManager)  
+local Factory = require(script.Parent.Parent.Core.UiFactory)  
+local Logger = require(script.Parent.Parent.Systems.RemoteLogger)  
+  
+local Details = {}  
+Details.__index = Details  
+  
+local TREE_ROW = 16  
+local MAX_TREE_ROWS = 400  
+  
+function Details.new(parent, options)  
+	local self = setmetatable({}, Details)  
+	self.options = options  
+	self.labels = {}  
+	self.entry = nil  
+	self.expanded = {}  
+	self.rows = {}  
+	self.destroyed = false  
+  
+	self.root = Factory.Frame(parent, UDim2.new(1, -16, 1, -368), UDim2.new(0, 8, 0, 340), Theme.Panel)  
+	self.titleLabel = Factory.Label(self.root, UDim2.new(1, -150, 0, 16), UDim2.new(0, 8, 0, 4), "", 12, Theme.Accent, Enum.Font.GothamBold)  
+	self.copyJsonButton = Factory.Button(self.root, UDim2.new(0, 60, 0, 20), UDim2.new(1, -128, 0, 3), "")  
+	self.copyTextButton = Factory.Button(self.root, UDim2.new(0, 60, 0, 20), UDim2.new(1, -64, 0, 3), "")  
+	self.pathLabel = Factory.Label(self.root, UDim2.new(1, -16, 0, 14), UDim2.new(0, 8, 0, 22), "", 10, Theme.SubText)  
+	self.playerLabel = Factory.Label(self.root, UDim2.new(1, -16, 0, 14), UDim2.new(0, 8, 0, 36), "", 10, Theme.SubText)  
+	self.metaLabel = Factory.Label(self.root, UDim2.new(1, -16, 0, 14), UDim2.new(0, 8, 0, 50), "", 10, Theme.SubText)  
+	self.typesLabel = Factory.Label(self.root, UDim2.new(1, -16, 0, 14), UDim2.new(0, 8, 0, 64), "", 10, Theme.SubText)  
+	self.treeScroll = Factory.Scroll(self.root, UDim2.new(1, -12, 1, -86), UDim2.new(0, 6, 0, 82))  
+	self.emptyLabel = Factory.Label(self.treeScroll, UDim2.new(1, -16, 0, 30), UDim2.new(0, 8, 0, 6), "", 11, Theme.SubText)  
+	self.emptyLabel.TextWrapped = true  
+	self.emptyLabel.TextYAlignment = Enum.TextYAlignment.Top  
+  
+	self.copyJsonButton.MouseButton1Click:Connect(function()  
+		if self.options.onCopy then self.options.onCopy("json", self.entry) end  
+	end)  
+	self.copyTextButton.MouseButton1Click:Connect(function()  
+		if self.options.onCopy then self.options.onCopy("text", self.entry) end  
+	end)  
+	return self  
+end  
+  
+function Details:SetLabels(labels)  
+	self.labels = labels  
+	self.copyJsonButton.Text = labels.copyJson  
+	self.copyTextButton.Text = labels.copyText  
+	self:Render()  
+end  
+  
+function Details:GetRow(index)  
+	local row = self.rows[index]  
+	if row then  
+		return row  
+	end  
+	local button = Instance.new("TextButton")  
+	button.Size = UDim2.new(1, -8, 0, TREE_ROW)  
+	button.Position = UDim2.new(0, 4, 0, (index - 1) * TREE_ROW)  
+	button.BackgroundTransparency = 1  
+	button.BorderSizePixel = 0  
+	button.AutoButtonColor = false  
+	button.Font = Enum.Font.RobotoMono  
+	button.TextSize = 11  
+	button.TextColor3 = Theme.Text  
+	button.TextXAlignment = Enum.TextXAlignment.Left  
+	button.TextTruncate = Enum.TextTruncate.AtEnd  
+	button.Text = ""  
+	button.Parent = self.treeScroll  
+  
+	row = { button = button, path = nil, hasItems = false }  
+	button.MouseButton1Click:Connect(function()  
+		if row.hasItems and row.path then  
+			self.expanded[row.path] = (not self.expanded[row.path]) or nil  
+			self:Render()  
+		end  
+	end)  
+	self.rows[index] = row  
+	return row  
+end  
+  
+function Details:Show(entry)  
+	self.entry = entry  
+	self.expanded = {}  
+	if entry then  
+		-- top-level arguments start open; nested tables start closed  
+		for index = 1, math.min(#entry.args, 20) do  
+			self.expanded[tostring(index)] = true  
+		end  
+	end  
+	self:Render()  
+end  
+  
+function Details:Render()  
+	if self.destroyed then  
+		return  
+	end  
+	local L = self.labels  
+	local entry = self.entry  
+	if not entry then  
+		self.titleLabel.Text = L.noSelection or ""  
+		self.pathLabel.Text = ""  
+		self.playerLabel.Text = ""  
+		self.metaLabel.Text = ""  
+		self.typesLabel.Text = ""  
+		self.emptyLabel.Text = L.noSelection or ""  
+		self.emptyLabel.Visible = true  
+		for _, row in ipairs(self.rows) do  
+			row.button.Visible = false  
+		end  
+		self.treeScroll.CanvasSize = UDim2.new()  
+		return  
+	end  
+  
+	self.titleLabel.Text = string.format("%s  [%s]", entry.remote, entry.class)  
+	self.pathLabel.Text = string.format(L.path, entry.path ~= "" and entry.path or "-")  
+	self.playerLabel.Text = string.format(L.playerLine, entry.playerName,  
+		entry.playerId and tostring(entry.playerId) or "-", entry.handler)  
+	self.metaLabel.Text = string.format(L.meta, entry.seq,  
+		Logger.FormatTime(entry.time, "YYYY-MM-DD HH:mm:ss"), entry.kind, entry.session)  
+  
+	local types = {}  
+	for index, node in ipairs(entry.args) do  
+		if index > 8 then break end  
+		table.insert(types, tostring(node.t))  
+	end  
+	local typeText = (#types > 0) and table.concat(types, ", ") or "-"  
+	self.typesLabel.Text = string.format(L.types, entry.argCount, typeText)  
+  
+	local rows = {}  
+	for index, node in ipairs(entry.args) do  
+		Logger.FlattenNode(node, "arg " .. index, 0, tostring(index), self.expanded, false, rows)  
+	end  
+  
+	local shown = math.min(#rows, MAX_TREE_ROWS)  
+	self.emptyLabel.Visible = #rows == 0  
+	self.emptyLabel.Text = L.noArgs  
+	for index = 1, shown do  
+		self:BindRow(self:GetRow(index), rows[index])  
+	end  
+	for index = shown + 1, #self.rows do  
+		self.rows[index].button.Visible = false  
+	end  
+	self.treeScroll.CanvasSize = UDim2.new(0, 0, 0, shown * TREE_ROW)  
+end  
+  
+function Details:BindRow(row, item)  
+	row.path = item.path  
+	row.hasItems = item.hasItems  
+	local marker = item.hasItems and (item.open and "- " or "+ ") or "  "  
+	row.button.Text = string.rep("  ", item.depth) .. marker .. item.label .. "  " .. item.text  
+	row.button.Visible = true  
+end  
+  
+function Details:Destroy()  
+	self.destroyed = true  
+	self.root:Destroy()  
+end  
+  
+return Details
+
+Systems/RemoteSpy.lua (ModuleScript)
+
+-- RemoteSpy.lua  
+-- Remote Spy page. Imports Output lines printed by RemoteMonitor, then shows them in a  
+-- dashboard: event list, filters, details with an argument tree, and export.  
+-- Nothing here reads the server directly. Everything shown was pasted by the developer.  
+  
+local Localization = require(script.Parent.Parent.Core.Localization)  
+local Theme = require(script.Parent.Parent.Core.ThemeManager)  
+local Factory = require(script.Parent.Parent.Core.UiFactory)  
+local Parser = require(script.Parent.OutputParser)  
+local Logger = require(script.Parent.RemoteLogger)  
+local Registry = require(script.Parent.RemoteRegistry)  
+local Filters = require(script.Parent.Parent.Components.RemoteFilters)  
+local Monitor = require(script.Parent.Parent.Components.EventMonitor)  
+local Details = require(script.Parent.Parent.Components.EventDetails)  
+  
+local RemoteSpy = {}  
+RemoteSpy.__index = RemoteSpy  
+  
+local MAX_STORED = 2000  
+local MAX_EXPORT = 150  
+  
+local STRINGS = {  
+	en = {  
+		tab = "Remote Spy",  
+		importButton = "Import", exportButton = "Export",  
+		importTitle = "Import Output logs",  
+		importHint = "Paste the lines printed by RemoteMonitor. Only lines starting with [ALAWI_REMOTE_SPY] are read.",  
+		importEmpty = "Paste some Output lines first.",  
+		importResult = "Imported %d   Duplicates %d   Invalid %d   Ignored %d   Server drops %d",  
+		parse = "Parse", clearText = "Clear text", close = "Close",  
+		exportTitle = "Export events",  
+		exportHint = "Shows up to %d events from the current filter. Press Ctrl+C after generating to copy.",  
+		exportJson = "JSON", exportText = "Text", exportFiltered = "Filtered", exportSelected = "Selected",  
+		exportNone = "No events to export.",  
+		exportReady = "Ready: %d events. Press Ctrl+C to copy.",  
+		exportLimited = " Limited to the first %d events.",  
+		exportFailed = "Export failed: %s",  
+		selectFirst = "Select an event first.",  
+		cleared = "Logs cleared.",  
+		paused = "Paused. New imports are kept and counted as pending.",  
+		resumed = "Resumed. %d pending events included.",  
+		statusCounts = "Remotes %d   Name conflicts %s   Trimmed %d   Server drops %d",  
+		yes = "yes", no = "no",  
+		monitorTitle = "Live event list",  
+		pause = "Pause", resume = "Resume", clear = "Clear",  
+		counter = "Shown %d of %d  |  E %d  F %d  |  Pending %d",  
+		empty = "No events yet. Click Import and paste Output logs.",  
+		noMatch = "No events match the current filters.",  
+		argsShort = "args %d",  
+		search = "Search remote, path, player, args",  
+		playerFilter = "Player name or UserId",  
+		reset = "Reset",  
+		classAll = "All", classEvent = "Events", classFunction = "Functions",  
+		noSelection = "Select an event to view its details.",  
+		path = "Path: %s",  
+		playerLine = "Player: %s (%s)   Handler: %s",  
+		meta = "Seq #%d   %s UTC   Kind: %s   Session: %s",  
+		types = "Args: %d   Types: %s",  
+		noArgs = "This event has no arguments.",  
+		copyJson = "Copy JSON", copyText = "Copy text",  
+	},  
+	ar = {  
+		tab = "سباي الريموت",  
+		importButton = "استيراد", exportButton = "تصدير",  
+		importTitle = "استيراد سجلات Output",  
+		importHint = "الصق الأسطر التي يطبعها RemoteMonitor. تُقرأ الأسطر التي تبدأ بـ [ALAWI_REMOTE_SPY] فقط.",  
+		importEmpty = "الصق بعض أسطر Output أولاً.",  
+		importResult = "مستورد %d   مكرر %d   غير صالح %d   متجاهل %d   إسقاط من السيرفر %d",  
+		parse = "تحليل", clearText = "مسح النص", close = "إغلاق",  
+		exportTitle = "تصدير الأحداث",  
+		exportHint = "يعرض حتى %d حدثاً من الفلتر الحالي. بعد التوليد اضغط Ctrl+C للنسخ.",  
+		exportJson = "JSON", exportText = "نص", exportFiltered = "المفلتر", exportSelected = "المحدد",  
+		exportNone = "لا توجد أحداث للتصدير.",  
+		exportReady = "جاهز: %d حدثاً. اضغط Ctrl+C للنسخ.",  
+		exportLimited = " محدود بأول %d حدثاً.",  
+		exportFailed = "فشل التصدير: %s",  
+		selectFirst = "اختر حدثاً أولاً.",  
+		cleared = "تم مسح السجلات.",  
+		paused = "متوقف مؤقتاً. الأحداث الجديدة محفوظة وتُحسب كمعلّقة.",  
+		resumed = "تم الاستئناف. أُضيف %d حدثاً معلّقاً.",  
+		statusCounts = "الريموتات %d   تعارض الأسماء %s   المحذوف %d   إسقاط السيرفر %d",  
+		yes = "نعم", no = "لا",  
+		monitorTitle = "قائمة الأحداث المباشرة",  
+		pause = "إيقاف", resume = "استئناف", clear = "مسح",  
+		counter = "معروض %d من %d  |  E %d  F %d  |  معلّق %d",  
+		empty = "لا توجد أحداث بعد. اضغط استيراد والصق سجلات Output.",  
+		noMatch = "لا توجد أحداث تطابق الفلاتر الحالية.",  
+		argsShort = "معاملات %d",  
+		search = "ابحث بالريموت أو المسار أو اللاعب أو المعاملات",  
+		playerFilter = "اسم اللاعب أو UserId",  
+		reset = "إعادة",  
+		classAll = "الكل", classEvent = "أحداث", classFunction = "دوال",  
+		noSelection = "اختر حدثاً لعرض تفاصيله.",  
+		path = "المسار: %s",  
+		playerLine = "اللاعب: %s (%s)   المعالج: %s",  
+		meta = "التسلسل #%d   %s UTC   النوع: %s   الجلسة: %s",  
+		types = "المعاملات: %d   الأنواع: %s",  
+		noArgs = "هذا الحدث بلا معاملات.",  
+		copyJson = "نسخ JSON", copyText = "نسخ نص",  
+	},  
+}  
+  
+local function L(key)  
+	local dictionary = STRINGS[Localization.Language] or STRINGS.en  
+	return dictionary[key] or STRINGS.en[key] or key  
+end  
+  
+local function focusBox(box)  
+	pcall(function()  
+		box:CaptureFocus()  
+		box.CursorPosition = -1  
+		box.SelectionStart = 1  
+	end)  
+end  
+  
+-- Multiline text area that grows with its content, inside a scroll frame.  
+local function makeTextArea(overlay)  
+	local scroll = Factory.Scroll(overlay, UDim2.new(1, -16, 1, -150), UDim2.new(0, 8, 0, 60))  
+	local box = Factory.TextBox(scroll, UDim2.new(1, -12, 0, 120), UDim2.new(0, 6, 0, 6))  
+	box.MultiLine = true  
+	box.TextWrapped = true  
+	box.TextYAlignment = Enum.TextYAlignment.Top  
+	box.TextSize = 11  
+	box.Font = Enum.Font.RobotoMono  
+	box:GetPropertyChangedSignal("TextBounds"):Connect(function()  
+		local height = math.max(box.TextBounds.Y + 12, scroll.AbsoluteSize.Y - 12)  
+		box.Size = UDim2.new(1, -12, 0, height)  
+		scroll.CanvasSize = UDim2.new(0, 0, 0, height + 12)  
+	end)  
+	return box, scroll  
+end  
+  
+local function makeBottomButton(overlay, xScale, width, text)  
+	local button = Factory.Button(overlay, UDim2.new(width, -10, 0, 26), UDim2.new(xScale, 8, 1, -54), text)  
+	return button  
+end  
+  
+function RemoteSpy.new(parent)  
+	local self = setmetatable({}, RemoteSpy)  
+	self.logger = Logger.new(MAX_STORED)  
+	self.registry = Registry.new()  
+	self.visible = {}  
+	self.selectedEntry = nil  
+	self.exportMode = "json"  
+	self.notice = ""  
+	self.destroyed = false  
+	self.ui = {}  
+  
+	self.page = Factory.Frame(parent, UDim2.fromScale(1, 1), UDim2.new(), Theme.Background)  
+	self.ui.title = Factory.Label(self.page, UDim2.new(1, -150, 0, 24), UDim2.new(0, 8, 0, 4), "", 13, Theme.Accent, Enum.Font.GothamBold)  
+	self.ui.importBtn = Factory.Button(self.page, UDim2.new(0, 56, 0, 24), UDim2.new(1, -128, 0, 4), "")  
+	self.ui.exportBtn = Factory.Button(self.page, UDim2.new(0, 56, 0, 24), UDim2.new(1, -66, 0, 4), "")  
+	self.ui.importBtn.MouseButton1Click:Connect(function() self:SetOverlay("import") end)  
+	self.ui.exportBtn.MouseButton1Click:Connect(function() self:SetOverlay("export") end)  
+  
+	self.filters = Filters.new(self.page, {  
+		onChange = function() self:Refresh() end,  
+	})  
+  
+	self.monitor = Monitor.new(self.page, {  
+		onSelect = function(entry) self:SelectEntry(entry) end,  
+		onTogglePause = function() self:TogglePause() end,  
+		onClear = function() self:ClearLogs() end,  
+	})  
+  
+	self.details = Details.new(self.page, {  
+		onCopy = function(kind, entry) self:CopyEntry(kind, entry) end,  
+	})  
+  
+	self.ui.status = Factory.Label(self.page, UDim2.new(1, -16, 0, 18), UDim2.new(0, 8, 1, -22), "", 10, Theme.SubText)  
+	self.ui.status.TextTruncate = Enum.TextTruncate.AtEnd  
+  
+	self:BuildImportOverlay()  
+	self:BuildExportOverlay()  
+	self:ApplyLocalization()  
+	self.details:Show(nil)  
+	self:Refresh()  
+	return self  
+end  
+  
+function RemoteSpy:BuildImportOverlay()  
+	local overlay = Factory.Frame(self.page, UDim2.fromScale(1, 1), UDim2.new(), Theme.Background)  
+	overlay.Visible = false  
+	self.ui.importOverlay = overlay  
+	self.ui.importTitle = Factory.Label(overlay, UDim2.new(1, -80, 0, 22), UDim2.new(0, 8, 0, 4), "", 13, Theme.Accent, Enum.Font.GothamBold)  
+	self.ui.importClose = Factory.Button(overlay, UDim2.new(0, 60, 0, 22), UDim2.new(1, -68, 0, 4), "")  
+	self.ui.importHint = Factory.Label(overlay, UDim2.new(1, -16, 0, 30), UDim2.new(0, 8, 0, 28), "", 10, Theme.SubText)  
+	self.ui.importHint.TextWrapped = true  
+	self.ui.importHint.TextYAlignment = Enum.TextYAlignment.Top  
+	self.ui.importBox = makeTextArea(overlay)  
+	self.ui.importResult = Factory.Label(overlay, UDim2.new(1, -16, 0, 26), UDim2.new(0, 8, 1, -86), "", 10, Theme.Text)  
+	self.ui.importResult.TextWrapped = true  
+	self.ui.importParse = makeBottomButton(overlay, 0, 0.5, "")  
+	self.ui.importClear = makeBottomButton(overlay, 0.5, 0.5, "")  
+  
+	self.ui.importClose.MouseButton1Click:Connect(function() self:SetOverlay(nil) end)  
+	self.ui.importParse.MouseButton1Click:Connect(function() self:RunImport() end)  
+	self.ui.importClear.MouseButton1Click:Connect(function()  
+		self.ui.importBox.Text = ""  
+		self.ui.importResult.Text = ""  
+	end)  
+end  
+  
+function RemoteSpy:BuildExportOverlay()  
+	local overlay = Factory.Frame(self.page, UDim2.fromScale(1, 1), UDim2.new(), Theme.Background)  
+	overlay.Visible = false  
+	self.ui.exportOverlay = overlay  
+	self.ui.exportTitle = Factory.Label(overlay, UDim2.new(1, -80, 0, 22), UDim2.new(0, 8, 0, 4), "", 13, Theme.Accent, Enum.Font.GothamBold)  
+	self.ui.exportClose = Factory.Button(overlay, UDim2.new(0, 60, 0, 22), UDim2.new(1, -68, 0, 4), "")  
+	self.ui.exportHint = Factory.Label(overlay, UDim2.new(1, -16, 0, 30), UDim2.new(0, 8, 0, 28), "", 10, Theme.SubText)  
+	self.ui.exportHint.TextWrapped = true  
+	self.ui.exportHint.TextYAlignment = Enum.TextYAlignment.Top  
+	self.ui.exportBox = makeTextArea(overlay)  
+	self.ui.exportBox.ClearTextOnFocus = false  
+	self.ui.exportResult = Factory.Label(overlay, UDim2.new(1, -16, 0, 26), UDim2.new(0, 8, 1, -86), "", 10, Theme.Text)  
+	self.ui.exportResult.TextWrapped = true  
+	self.ui.exportJsonBtn = makeBottomButton(overlay, 0, 0.25, "")  
+	self.ui.exportTextBtn = makeBottomButton(overlay, 0.25, 0.25, "")  
+	self.ui.exportFilteredBtn = makeBottomButton(overlay, 0.5, 0.25, "")  
+	self.ui.exportSelectedBtn = makeBottomButton(overlay, 0.75, 0.25, "")  
+  
+	self.ui.exportClose.MouseButton1Click:Connect(function() self:SetOverlay(nil) end)  
+	self.ui.exportJsonBtn.MouseButton1Click:Connect(function()  
+		self.exportMode = "json"  
+		self:PaintModeButtons()  
+	end)  
+	self.ui.exportTextBtn.MouseButton1Click:Connect(function()  
+		self.exportMode = "text"  
+		self:PaintModeButtons()  
+	end)  
+	self.ui.exportFilteredBtn.MouseButton1Click:Connect(function() self:GenerateExport("filtered") end)  
+	self.ui.exportSelectedBtn.MouseButton1Click:Connect(function() self:GenerateExport("selected") end)  
+end  
+  
+function RemoteSpy:ApplyLocalization()  
+	local ui = self.ui  
+	ui.title.Text = L("tab")  
+	ui.importBtn.Text = L("importButton")  
+	ui.exportBtn.Text = L("exportButton")  
+  
+	ui.importTitle.Text = L("importTitle")  
+	ui.importClose.Text = L("close")  
+	ui.importHint.Text = L("importHint")  
+	ui.importParse.Text = L("parse")  
+	ui.importClear.Text = L("clearText")  
+  
+	ui.exportTitle.Text = L("exportTitle")  
+	ui.exportClose.Text = L("close")  
+	ui.exportHint.Text = string.format(L("exportHint"), MAX_EXPORT)  
+	ui.exportJsonBtn.Text = L("exportJson")  
+	ui.exportTextBtn.Text = L("exportText")  
+	ui.exportFilteredBtn.Text = L("exportFiltered")  
+	ui.exportSelectedBtn.Text = L("exportSelected")  
+	self:PaintModeButtons()  
+  
+	self.filters:SetLabels({  
+		search = L("search"), playerFilter = L("playerFilter"), reset = L("reset"),  
+		classAll = L("classAll"), classEvent = L("classEvent"), classFunction = L("classFunction"),  
+	})  
+	self.monitor:SetLabels({  
+		monitorTitle = L("monitorTitle"), pause = L("pause"), resume = L("resume"), clear = L("clear"),  
+		counter = L("counter"), empty = L("empty"), noMatch = L("noMatch"), argsShort = L("argsShort"),  
+	})  
+	self.details:SetLabels({  
+		noSelection = L("noSelection"), path = L("path"), playerLine = L("playerLine"),  
+		meta = L("meta"), types = L("types"), noArgs = L("noArgs"),  
+		copyJson = L("copyJson"), copyText = L("copyText"),  
+	})  
+	self:UpdateStatus()  
+end  
+  
+function RemoteSpy:GetTabLabel()  
+	return L("tab")  
+end  
+  
+function RemoteSpy:PaintModeButtons()  
+	local jsonOn = self.exportMode == "json"  
+	self.ui.exportJsonBtn.BackgroundColor3 = jsonOn and Theme.RowSelected or Theme.Row  
+	self.ui.exportTextBtn.BackgroundColor3 = jsonOn and Theme.Row or Theme.RowSelected  
+end  
+  
+function RemoteSpy:SetOverlay(name)  
+	self.ui.importOverlay.Visible = name == "import"  
+	self.ui.exportOverlay.Visible = name == "export"  
+end  
+  
+-- ---------- Import ----------  
+  
+function RemoteSpy:SetImportResult(text)  
+	self.ui.importResult.Text = text  
+end  
+  
+function RemoteSpy:RunImport()  
+	local text = self.ui.importBox.Text  
+	if text == "" then  
+		self:SetImportResult(L("importEmpty"))  
+		return  
+	end  
+  
+	local parsed = Parser.Parse(text)  
+	local added, duplicates = 0, 0  
+	for _, record in ipairs(parsed.records) do  
+		local entry = self.logger:Ingest(record)  
+		if entry then  
+			added += 1  
+			self.registry:Observe(entry)  
+		else  
+			duplicates += 1  
+		end  
+	end  
+	if parsed.drops > 0 then  
+		self.logger:AddServerDrops(parsed.drops)  
+	end  
+  
+	local summary = string.format(L("importResult"), added, duplicates, parsed.invalid, parsed.ignored, parsed.drops)  
+	if #parsed.statuses > 0 then  
+		summary = summary .. "\nServer: " .. parsed.statuses[#parsed.statuses]  
+	end  
+	self:SetImportResult(summary)  
+	self.notice = ""  
+	self:Refresh()  
+end  
+  
+-- ---------- Dashboard ----------  
+  
+function RemoteSpy:Refresh()  
+	if self.destroyed then  
+		return  
+	end  
+	self.visible = Logger.Filter(self.logger:GetVisibleSource(), self.filters:Get())  
+  
+	local events, functions = 0, 0  
+	for _, entry in ipairs(self.visible) do  
+		if entry.class == "RemoteEvent" then  
+			events += 1  
+		else  
+			functions += 1  
+		end  
+	end  
+  
+	self.monitor:Show(self.visible, {  
+		paused = self.logger.paused,  
+		pending = self.logger.pending,  
+		stored = #self.logger.entries,  
+		events = events,  
+		functions = functions,  
+	})  
+	self.monitor:SetSelectedKey(self.selectedEntry and self.selectedEntry.key or nil)  
+	self:UpdateStatus()  
+end  
+  
+function RemoteSpy:UpdateStatus()  
+	local counts = string.format(L("statusCounts"),  
+		self.registry:UniqueCount(),  
+		self.registry:HasConflicts() and L("yes") or L("no"),  
+		self.logger.trimmed,  
+		self.logger.serverDrops)  
+	local prefix = (self.notice ~= "") and (self.notice .. "   ") or ""  
+	self.ui.status.Text = prefix .. counts  
+end  
+  
+function RemoteSpy:SelectEntry(entry)  
+	self.selectedEntry = entry  
+	self.details:Show(entry)  
+	self:Refresh()  
+end  
+  
+function RemoteSpy:TogglePause()  
+	local pendingBefore = self.logger.pending  
+	local nowPaused = not self.logger.paused  
+	self.logger:SetPaused(nowPaused)  
+	self.notice = nowPaused and L("paused") or string.format(L("resumed"), pendingBefore)  
+	self:Refresh()  
+end  
+  
+function RemoteSpy:ClearLogs()  
+	self.logger:Clear()  
+	self.registry:Clear()  
+	self.selectedEntry = nil  
+	self.details:Show(nil)  
+	self.notice = L("cleared")  
+	self:Refresh()  
+end  
+  
+-- ---------- Export ----------  
+  
+function RemoteSpy:SetExportResult(text)  
+	self.ui.exportResult.Text = text  
+end  
+  
+function RemoteSpy:GenerateExport(scope)  
+	local list  
+	if scope == "selected" then  
+		if not self.selectedEntry then  
+			self:SetExportResult(L("selectFirst"))  
+			return  
+		end  
+		list = { self.selectedEntry }  
+	else  
+		list = self.visible  
+	end  
+	if #list == 0 then  
+		self:SetExportResult(L("exportNone"))  
+		return  
+	end  
+  
+	local limited = false  
+	if #list > MAX_EXPORT then  
+		list = table.move(list, 1, MAX_EXPORT, 1, {})  
+		limited = true  
+	end  
+  
+	local text  
+	if self.exportMode == "json" then  
+		local ok, result = Logger.ExportJson(list)  
+		if not ok then  
+			self:SetExportResult(string.format(L("exportFailed"), tostring(result)))  
+			return  
+		end  
+		text = result  
+	else  
+		text = Logger.ExportText(list)  
+	end  
+  
+	self.ui.exportBox.Text = text  
+	local message = string.format(L("exportReady"), #list)  
+	if limited then  
+		message = message .. string.format(L("exportLimited"), MAX_EXPORT)  
+	end  
+	self:SetExportResult(message)  
+	focusBox(self.ui.exportBox)  
+end  
+  
+-- Called by the details panel's copy buttons.  
+function RemoteSpy:CopyEntry(kind, entry)  
+	if not entry then  
+		return  
+	end  
+	self.selectedEntry = entry  
+	self.exportMode = (kind == "json") and "json" or "text"  
+	self:SetOverlay("export")  
+	self:PaintModeButtons()  
+	self:GenerateExport("selected")  
+end  
+  
+function RemoteSpy:Destroy()  
+	if self.destroyed then  
+		return  
+	end  
+	self.destroyed = true  
+	self.filters:Destroy()  
+	self.monitor:Destroy()  
+	self.details:Destroy()  
+	self.page:Destroy()  
+end  
+  
+return RemoteSpy
+
+Main.plugin.lua (Script, replaced)
+
+-- Main.plugin.lua  
+-- Plugin entry point (a Script inside the Plugins folder).  
+-- Builds the toolbar button, the dock widget, and the three-tab navigation:  
+-- Explorer, View Codes, and Remote Spy.  
+  
+local Localization = require(script.Core.Localization)  
+local Theme = require(script.Core.ThemeManager)  
+local Factory = require(script.Core.UiFactory)  
+local Explorer = require(script.Systems.Explorer)  
+local ViewCodes = require(script.Systems.ViewCodes)  
+local RemoteSpy = require(script.Systems.RemoteSpy)  
+  
+local toolbar = plugin:CreateToolbar("ALAWI ULTIMATE INSPECTOR")  
+local toggleButton = toolbar:CreateButton("Inspector", "Open or close ALAWI ULTIMATE INSPECTOR", "")  
+toggleButton.ClickableWhenViewportHidden = true  
+  
+local widgetInfo = DockWidgetPluginGuiInfo.new(  
+	Enum.InitialDockState.Right,  
+	false, false,  
+	400, 680,  
+	320, 420  
+)  
+local widget = plugin:CreateDockWidgetPluginGui("ALAWI_ULTIMATE_INSPECTOR", widgetInfo)  
+widget.Title = "ALAWI ULTIMATE INSPECTOR"  
+  
+-- Layout: navigation bar on top, one page below it. Only one page is visible.  
+local container = Factory.Frame(widget, UDim2.fromScale(1, 1), UDim2.new(), Theme.Background)  
+local navBar = Factory.Frame(container, UDim2.new(1, -12, 0, 32), UDim2.new(0, 6, 0, 6), Theme.Panel)  
+local explorerPage = Factory.Frame(container, UDim2.new(1, 0, 1, -44), UDim2.new(0, 0, 0, 44), Theme.Background)  
+local viewCodesPage = Factory.Frame(container, UDim2.new(1, 0, 1, -44), UDim2.new(0, 0, 0, 44), Theme.Background)  
+local remoteSpyPage = Factory.Frame(container, UDim2.new(1, 0, 1, -44), UDim2.new(0, 0, 0, 44), Theme.Background)  
+  
+local pages = { explorer = explorerPage, viewCodes = viewCodesPage, remoteSpy = remoteSpyPage }  
+local navKeys = { "explorer", "viewCodes", "remoteSpy" }  
+local navLabelKeys = { explorer = "tabExplorer", viewCodes = "tabViewCodes" }  
+local navButtons = {}  
+  
+local viewCodes  
+local remoteSpy  
+local applyLanguage -- declared first, assigned below, so the callbacks can use it  
+  
+local function showPage(key)  
+	for name, page in pairs(pages) do  
+		page.Visible = (name == key)  
+	end  
+	for name, button in pairs(navButtons) do  
+		button.BackgroundColor3 = (name == key) and Theme.RowSelected or Theme.Panel  
+	end  
+end  
+  
+for index, key in ipairs(navKeys) do  
+	local button = Factory.Button(navBar, UDim2.new(1 / 3, -8, 1, -8), UDim2.new((index - 1) / 3, 4, 0, 4), "")  
+	button.MouseButton1Click:Connect(function()  
+		showPage(key)  
+	end)  
+	navButtons[key] = button  
+end  
+  
+local explorer = Explorer.new(explorerPage, {  
+	onSelect = function(inst)  
+		if viewCodes then  
+			viewCodes:OnExplorerSelect(inst)  
+		end  
+	end,  
+	onLanguageChanged = function()  
+		if viewCodes and remoteSpy then  
+			applyLanguage()  
+		end  
+	end,  
+})  
+  
+viewCodes = ViewCodes.new(viewCodesPage)  
+remoteSpy = RemoteSpy.new(remoteSpyPage)  
+  
+applyLanguage = function()  
+	for key, button in pairs(navButtons) do  
+		if key == "remoteSpy" then  
+			button.Text = remoteSpy:GetTabLabel()  
+		else  
+			button.Text = Localization.Get(navLabelKeys[key])  
+		end  
+	end  
+	viewCodes:ApplyLocalization()  
+	remoteSpy:ApplyLocalization()  
+end  
+  
+local connections = {}  
+  
+table.insert(connections, toggleButton.Click:Connect(function()  
+	widget.Enabled = not widget.Enabled  
+end))  
+  
+table.insert(connections, widget:GetPropertyChangedSignal("Enabled"):Connect(function()  
+	toggleButton:SetActive(widget.Enabled)  
+	if widget.Enabled then  
+		explorer:Activate()  
+		viewCodes:Activate()  
+	else  
+		explorer:Deactivate()  
+		viewCodes:Deactivate()  
+	end  
+end))  
+  
+table.insert(connections, plugin.Unloading:Connect(function()  
+	for _, connection in ipairs(connections) do  
+		connection:Disconnect()  
+	end  
+	explorer:Destroy()  
+	viewCodes:Destroy()  
+	remoteSpy:Destroy()  
+end))  
+  
+showPage("explorer")  
+applyLanguage()  
+if widget.Enabled then  
+	explorer:Activate()  
+	viewCodes:Activate()  
+end
+
+
+---
+
+Installation
+
+1. Plugin: Replace Main.plugin.lua in ALAWI_ULTIMATE_INSPECTOR. Add Systems/OutputParser, Systems/RemoteLogger, Systems/RemoteRegistry, and Systems/RemoteSpy. Add Components/RemoteFilters, Components/EventMonitor, and Components/EventDetails. Restart Studio.
+2. Test place: Create a Folder ALAWI_REMOTE_SPY in ServerScriptService. Add a Script named RemoteMonitor (paste RemoteMonitor.server.lua). Add ModuleScripts RemoteRegistry, ArgumentSerializer, and RemoteLogger.
+3. Targets: In RemoteRegistry, change the two example paths to remotes that exist in your own place, with the correct class.
+4. Remove before publishing: Delete the ALAWI_REMOTE_SPY folder before publishing. The IsStudio guard prevents output outside Studio, but deleting it is the clean option.
+
+Manual Studio testing checklist
+
+Do these in order and record the first failure.
+
+1. Open the widget. Three tabs appear: Explorer, View Codes, Remote Spy. Explorer and View Codes still work.
+2. Press AR/EN. The Remote Spy tab label and text change.
+3. Press Play. In the Output window, lines beginning with [ALAWI_REMOTE_SPY] appear, including "session started" and "monitoring RemoteEvent".
+4. Fire a monitored RemoteEvent from the client, then select the Output lines and copy them. Open Remote Spy, click Import, paste, and click Parse. The result line should show Imported 1 or more.
+5. Paste the same lines again. Duplicates should match the number of lines, and Imported should be 0.
+6. Paste a line with the prefix and broken JSON. It should count as Invalid. Paste unrelated text. It should count as Ignored.
+7. Click an event. Details should show remote, path, player name and ID, handler, sequence, time, and argument types.
+8. Expand a nested table argument with the +/- markers.
+9. Test serializer cases with a RemoteEvent that sends: a string, a number, a boolean, nil, a nested table, a Vector3, a CFrame, a Color3, an Instance, a table with key password, and a long string of letters with no spaces. Check the password value shows [redacted].
+10. Invoke a monitored RemoteFunction from the client. Check its handler returns the same value as before monitoring (for example, a client-visible result), and that the event appears in the list with kind invoke.
+11. Filters: type a name in search, then reset. Use Events and Functions. Type a player name in the player box.
+12. Pause. Import more logs. The counter should show Pending. Resume. The pending count should appear in the notice.
+13. Fire a RemoteEvent many times in a short burst. A drop line should appear, and the Server drops count should increase after import.
+14. Export JSON filtered, then Text filtered. Select an event and use Selected. Press Ctrl+C and paste elsewhere to confirm the text.
+15. Clear logs. The list should empty, and pasting the same lines again should import them again.
+16. Destroy a monitored remote during Play. A "remote removed" status line should appear.
+17. Stop Play. Confirm no new lines appear in Output.
+18. Check the Output window for plugin errors.
+
+Known limitations
+
+- Not run in Studio. This is untested code. Expect first-run layout and parsing issues.
+- Manual import only. The plugin cannot read Output or the server, so every update needs a paste.
+- Monitoring is limited to registered remotes. Remotes not listed in Targets are never touched.
+- RemoteFunction wrapping: Monitoring starts only if OnServerInvoke is set. The watcher checks every 2 seconds, so a call during a handler swap can go unlogged. Return values are not logged. The original handler still returns its own values.
+- RemoteEvent logging uses a normal connection and does not alter the game's handlers.
+- Rate limit: 60 events per second. Excess events are counted in drop lines. Events dropped before the next event is printed are reported only in later drop lines, and a session that ends during a burst may leave some drops unreported.
+- Line size: Each line is capped at about 7500 characters. Larger payloads are reduced to a truncated marker. Very long Output lines may also be hard to copy in Studio.
+- Redaction is by key name and by long no-space strings. A secret in a key name without those words, or in a short string, is not redacted. Passwords and tokens should never be sent through monitored remotes.
+- Player identifiers (name and UserId) appear in logs. They are for development use only, and the Output lines should not be shared publicly.
+- Dedupe keys persist until Clear, so memory grows with the number of unique imported events during a session.
+- Trimming removes the oldest entries once the limit (2000) is exceeded. Dedupe still remembers them until Clear.
+- Export is limited to 150 events in one text box. Use filters to export more in batches.
+- Copy requires Ctrl+C after the text is selected.
+- Pause freezes the list. Filters still apply to the frozen snapshot.
+- Arabic covers labels and strings. Argument values and code remain left-to-right.
+- Timestamps are UTC, taken from the server clock when each event was recorded.

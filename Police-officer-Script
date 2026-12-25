@@ -1,0 +1,2134 @@
+-- ============================================================
+-- 🚔 POLICE OFFICER HUB v3.0
+-- Custom UI Framework | 950+ Lines | No External Libraries
+-- Fixed UI rendering, solid backgrounds, full features
+-- ============================================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CoreGui = game:GetService("CoreGui")
+local TextChatService = game:GetService("TextChatService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+local ParentGui = (gethui and gethui()) or CoreGui
+
+-- ============================================================
+-- THEME & PALETTE
+-- ============================================================
+local Theme = {
+    Bg         = Color3.fromRGB(18, 20, 28),
+    Panel      = Color3.fromRGB(26, 29, 40),
+    Element    = Color3.fromRGB(34, 38, 52),
+    ElementHov = Color3.fromRGB(44, 50, 68),
+    Accent     = Color3.fromRGB(64, 132, 255),
+    Accent2    = Color3.fromRGB(90, 160, 255),
+    Text       = Color3.fromRGB(242, 244, 250),
+    SubText    = Color3.fromRGB(155, 162, 180),
+    Border     = Color3.fromRGB(48, 54, 72),
+    Danger     = Color3.fromRGB(255, 75, 75),
+    Success    = Color3.fromRGB(60, 210, 110),
+    Gold       = Color3.fromRGB(255, 215, 0),
+}
+
+local ThemePresets = {
+    Default  = {Accent = Color3.fromRGB(64, 132, 255),  Bg = Color3.fromRGB(18, 20, 28)},
+    Amethyst = {Accent = Color3.fromRGB(165, 85, 255),  Bg = Color3.fromRGB(20, 16, 34)},
+    Crimson  = {Accent = Color3.fromRGB(255, 65, 65),   Bg = Color3.fromRGB(28, 14, 14)},
+    Emerald  = {Accent = Color3.fromRGB(45, 205, 110),  Bg = Color3.fromRGB(14, 26, 20)},
+    Ocean    = {Accent = Color3.fromRGB(50, 195, 225),  Bg = Color3.fromRGB(12, 22, 30)},
+    Sunset   = {Accent = Color3.fromRGB(255, 145, 55),  Bg = Color3.fromRGB(30, 18, 12)},
+    Rose     = {Accent = Color3.fromRGB(255, 95, 165),  Bg = Color3.fromRGB(30, 16, 22)},
+    Mono     = {Accent = Color3.fromRGB(220, 220, 220), Bg = Color3.fromRGB(20, 20, 20)},
+}
+
+local Palette = {
+    Color3.fromRGB(255, 0, 0),
+    Color3.fromRGB(255, 70, 0),
+    Color3.fromRGB(255, 140, 0),
+    Color3.fromRGB(255, 220, 0),
+    Color3.fromRGB(200, 255, 60),
+    Color3.fromRGB(60, 220, 60),
+    Color3.fromRGB(0, 200, 130),
+    Color3.fromRGB(60, 220, 200),
+    Color3.fromRGB(60, 200, 255),
+    Color3.fromRGB(64, 132, 255),
+    Color3.fromRGB(120, 80, 255),
+    Color3.fromRGB(190, 80, 255),
+    Color3.fromRGB(255, 100, 200),
+    Color3.fromRGB(255, 255, 255),
+    Color3.fromRGB(190, 190, 190),
+    Color3.fromRGB(100, 100, 100),
+    Color3.fromRGB(35, 35, 35),
+    Color3.fromRGB(0, 0, 0),
+    Color3.fromRGB(255, 215, 0),
+    Color3.fromRGB(165, 42, 42),
+    Color3.fromRGB(0, 100, 0),
+    Color3.fromRGB(0, 0, 139),
+}
+
+-- ============================================================
+-- UTILITIES
+-- ============================================================
+local function new(class, props)
+    local inst = Instance.new(class)
+    for k, v in pairs(props) do
+        inst[k] = v
+    end
+    return inst
+end
+
+local function tween(inst, time, props)
+    local t = TweenService:Create(
+        inst,
+        TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        props
+    )
+    t:Play()
+    return t
+end
+
+local function corner(parent, radius)
+    return new("UICorner", {
+        Parent = parent,
+        CornerRadius = UDim.new(0, radius or 8)
+    })
+end
+
+local function stroke(parent, color, thickness, transparency)
+    return new("UIStroke", {
+        Parent = parent,
+        Color = color or Theme.Border,
+        Thickness = thickness or 1,
+        Transparency = transparency or 0
+    })
+end
+
+local function pad(parent, top, bottom, left, right)
+    return new("UIPadding", {
+        Parent = parent,
+        PaddingTop = UDim.new(0, top or 0),
+        PaddingBottom = UDim.new(0, bottom or 0),
+        PaddingLeft = UDim.new(0, left or 0),
+        PaddingRight = UDim.new(0, right or 0),
+    })
+end
+
+local function list(parent, padding, order)
+    return new("UIListLayout", {
+        Parent = parent,
+        SortOrder = order or Enum.SortOrder.LayoutOrder,
+        Padding = UDim.new(0, padding or 6),
+    })
+end
+
+local function dragify(frame, handle)
+    handle = handle or frame
+    local dragging, dragStart, startPos, dragInput
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    handle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    UIS.InputChanged:Connect(function(input)
+        if dragging and input == dragInput then
+            local delta = input.Position - dragStart
+            frame.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
+
+local function getChar(plr)
+    return plr and plr.Character
+end
+
+local function getRoot(plr)
+    local c = getChar(plr)
+    return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+local function getHum(plr)
+    local c = getChar(plr)
+    return c and c:FindFirstChildOfClass("Humanoid")
+end
+
+local function getHead(plr)
+    local c = getChar(plr)
+    return c and c:FindFirstChild("Head")
+end
+
+local function clearLocalItem(name)
+    local c = getChar(LocalPlayer)
+    if c then
+        local it = c:FindFirstChild(name)
+        if it then it:Destroy() end
+    end
+end
+
+local function getLocalTorso()
+    local c = getChar(LocalPlayer)
+    if not c then return nil end
+    return c:FindFirstChild("UpperTorso") or c:FindFirstChild("Torso")
+end
+
+local function getLocalRightHand()
+    local c = getChar(LocalPlayer)
+    if not c then return nil end
+    return c:FindFirstChild("RightHand") or c:FindFirstChild("Right Arm")
+end
+
+local function getLocalLeftHand()
+    local c = getChar(LocalPlayer)
+    if not c then return nil end
+    return c:FindFirstChild("LeftHand") or c:FindFirstChild("Left Arm")
+end
+
+local function weldTo(part0, part1, offsetCFrame)
+    if not (part0 and part1) then return end
+    if offsetCFrame then
+        part1.CFrame = part0.CFrame * offsetCFrame
+    end
+    local w = new("WeldConstraint", {
+        Part0 = part0,
+        Part1 = part1,
+        Parent = part1,
+    })
+    return w
+end
+
+local function attachPhysics(part, targetPart)
+    pcall(function()
+        sethiddenproperty(part, "PhysicsRepRootRef", InstanceHandle.new(targetPart or part))
+    end)
+end
+
+-- ============================================================
+-- SCREEN GUI & NOTIFICATIONS
+-- ============================================================
+local gui = new("ScreenGui", {
+    Name = "PoliceOfficerHub_v3",
+    ResetOnSpawn = false,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    IgnoreGuiInset = false,
+    Parent = ParentGui,
+})
+
+local notifHolder = new("Frame", {
+    Parent = gui,
+    BackgroundTransparency = 1,
+    Position = UDim2.new(1, -340, 0, 20),
+    Size = UDim2.new(0, 320, 1, -40),
+    ZIndex = 500,
+})
+list(notifHolder, 10)
+
+local function notify(title, content, dur)
+    dur = dur or 4
+    local card = new("Frame", {
+        Parent = notifHolder,
+        Size = UDim2.new(1, 0, 0, 66),
+        BackgroundColor3 = Theme.Panel,
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ZIndex = 501,
+    })
+    corner(card, 8)
+    local st = stroke(card, Theme.Accent, 1.5, 1)
+    local bar = new("Frame", {
+        Parent = card,
+        Size = UDim2.new(0, 4, 1, 0),
+        BackgroundColor3 = Theme.Accent,
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ZIndex = 502,
+    })
+    corner(bar, 4)
+    local titleLbl = new("TextLabel", {
+        Parent = card,
+        Position = UDim2.new(0, 16, 0, 8),
+        Size = UDim2.new(1, -30, 0, 20),
+        BackgroundTransparency = 1,
+        Text = title,
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 14,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTransparency = 1,
+        ZIndex = 502,
+    })
+    local contentLbl = new("TextLabel", {
+        Parent = card,
+        Position = UDim2.new(0, 16, 0, 28),
+        Size = UDim2.new(1, -30, 0, 30),
+        BackgroundTransparency = 1,
+        Text = content or "",
+        TextColor3 = Theme.SubText,
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextWrapped = true,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTransparency = 1,
+        ZIndex = 502,
+    })
+    tween(card, 0.2, {BackgroundTransparency = 0})
+    tween(st, 0.2, {Transparency = 0})
+    tween(bar, 0.2, {BackgroundTransparency = 0})
+    tween(titleLbl, 0.2, {TextTransparency = 0})
+    tween(contentLbl, 0.2, {TextTransparency = 0})
+    task.delay(dur, function()
+        tween(card, 0.25, {BackgroundTransparency = 1})
+        tween(st, 0.25, {Transparency = 1})
+        tween(bar, 0.25, {BackgroundTransparency = 1})
+        tween(titleLbl, 0.25, {TextTransparency = 1})
+        tween(contentLbl, 0.25, {TextTransparency = 1})
+        task.wait(0.3)
+        card:Destroy()
+    end)
+end
+
+-- ============================================================
+-- MAIN WINDOW (SOLID, FIXED)
+-- ============================================================
+local WIN_W, WIN_H = 640, 480
+local TITLE_H = 44
+local SIDE_W = 152
+
+local main = new("Frame", {
+    Parent = gui,
+    Size = UDim2.new(0, WIN_W, 0, WIN_H),
+    Position = UDim2.new(0.5, -WIN_W/2, 0.5, -WIN_H/2),
+    BackgroundColor3 = Theme.Bg,
+    BackgroundTransparency = 0,
+    BorderSizePixel = 0,
+    ClipsDescendants = false,
+    ZIndex = 10,
+})
+corner(main, 12)
+local mainStroke = stroke(main, Theme.Border, 1.5, 0)
+dragify(main)
+
+-- Top bar (solid!)
+local topBar = new("Frame", {
+    Parent = main,
+    Size = UDim2.new(1, 0, 0, TITLE_H),
+    BackgroundColor3 = Theme.Panel,
+    BackgroundTransparency = 0,
+    BorderSizePixel = 0,
+    ZIndex = 11,
+})
+corner(topBar, 12)
+-- Fix bottom corners of topbar by covering bottom strip
+local topBarFix = new("Frame", {
+    Parent = topBar,
+    Position = UDim2.new(0, 0, 1, -12),
+    Size = UDim2.new(1, 0, 0, 12),
+    BackgroundColor3 = Theme.Panel,
+    BorderSizePixel = 0,
+    ZIndex = 11,
+})
+new("TextLabel", {
+    Parent = topBar,
+    Position = UDim2.new(0, 16, 0, 0),
+    Size = UDim2.new(0, 340, 1, 0),
+    BackgroundTransparency = 1,
+    Text = "🚔  Police Officer Hub  v3.0",
+    TextColor3 = Theme.Text,
+    Font = Enum.Font.GothamBold,
+    TextSize = 16,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    ZIndex = 12,
+})
+
+-- Window control buttons
+local closeBtn = new("TextButton", {
+    Parent = topBar,
+    Size = UDim2.new(0, 30, 0, 30),
+    Position = UDim2.new(1, -40, 0.5, -15),
+    BackgroundColor3 = Theme.Element,
+    Text = "×",
+    TextColor3 = Theme.Text,
+    Font = Enum.Font.GothamBold,
+    TextSize = 20,
+    BorderSizePixel = 0,
+    AutoButtonColor = false,
+    ZIndex = 13,
+})
+corner(closeBtn, 6)
+
+local minBtn = new("TextButton", {
+    Parent = topBar,
+    Size = UDim2.new(0, 30, 0, 30),
+    Position = UDim2.new(1, -76, 0.5, -15),
+    BackgroundColor3 = Theme.Element,
+    Text = "—",
+    TextColor3 = Theme.Text,
+    Font = Enum.Font.GothamBold,
+    TextSize = 16,
+    BorderSizePixel = 0,
+    AutoButtonColor = false,
+    ZIndex = 13,
+})
+corner(minBtn, 6)
+
+closeBtn.MouseEnter:Connect(function() tween(closeBtn, 0.1, {BackgroundColor3 = Theme.Danger}) end)
+closeBtn.MouseLeave:Connect(function() tween(closeBtn, 0.1, {BackgroundColor3 = Theme.Element}) end)
+minBtn.MouseEnter:Connect(function() tween(minBtn, 0.1, {BackgroundColor3 = Theme.ElementHov}) end)
+minBtn.MouseLeave:Connect(function() tween(minBtn, 0.1, {BackgroundColor3 = Theme.Element}) end)
+
+-- Floating toggle button
+local floatBtn = new("TextButton", {
+    Parent = gui,
+    Size = UDim2.new(0, 56, 0, 56),
+    Position = UDim2.new(0, 20, 0.5, -28),
+    BackgroundColor3 = Theme.Accent,
+    Text = "🚔",
+    TextSize = 26,
+    Font = Enum.Font.GothamBold,
+    TextColor3 = Color3.new(1, 1, 1),
+    BorderSizePixel = 0,
+    Visible = false,
+    AutoButtonColor = false,
+    ZIndex = 20,
+})
+corner(floatBtn, 28)
+dragify(floatBtn)
+
+local minimized = false
+local closed = false
+
+closeBtn.MouseButton1Click:Connect(function()
+    closed = true
+    tween(main, 0.2, {Size = UDim2.new(0, WIN_W, 0, 0), BackgroundTransparency = 0})
+    task.wait(0.22)
+    main.Visible = false
+    floatBtn.Visible = true
+end)
+
+floatBtn.MouseButton1Click:Connect(function()
+    closed = false
+    floatBtn.Visible = false
+    main.Visible = true
+    local h = minimized and TITLE_H or WIN_H
+    main.Size = UDim2.new(0, WIN_W, 0, 0)
+    tween(main, 0.25, {Size = UDim2.new(0, WIN_W, 0, h)})
+end)
+
+minBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    local targetH = minimized and TITLE_H or WIN_H
+    tween(main, 0.2, {Size = UDim2.new(0, WIN_W, 0, targetH)})
+end)
+
+-- ============================================================
+-- SIDEBAR (SOLID, FIXED SIZE)
+-- ============================================================
+local sidebar = new("Frame", {
+    Parent = main,
+    Position = UDim2.new(0, 0, 0, TITLE_H),
+    Size = UDim2.new(0, SIDE_W, 1, -TITLE_H),
+    BackgroundColor3 = Theme.Panel,
+    BackgroundTransparency = 0,
+    BorderSizePixel = 0,
+    ZIndex = 11,
+})
+corner(sidebar, 12)
+local sidebarFix = new("Frame", {
+    Parent = sidebar,
+    Position = UDim2.new(0, 0, 0, 0),
+    Size = UDim2.new(0, 12, 1, 0),
+    BackgroundColor3 = Theme.Panel,
+    BorderSizePixel = 0,
+    ZIndex = 11,
+})
+new("Frame", {
+    Parent = sidebar,
+    Position = UDim2.new(0, 12, 0, 0),
+    Size = UDim2.new(0, 1, 1, 0),
+    BackgroundColor3 = Theme.Border,
+    BorderSizePixel = 0,
+    ZIndex = 12,
+})
+pad(sidebar, 10, 10, 8, 8)
+list(sidebar, 5)
+
+-- Page holder (SOLID parent is main, pageHolder transparent)
+local pageHolder = new("Frame", {
+    Parent = main,
+    Position = UDim2.new(0, SIDE_W + 8, 0, TITLE_H + 6),
+    Size = UDim2.new(1, -(SIDE_W + 16), 1, -(TITLE_H + 12)),
+    BackgroundTransparency = 1,
+    ClipsDescendants = true,
+    ZIndex = 12,
+})
+
+-- ============================================================
+-- TAB & PAGE SYSTEM
+-- ============================================================
+local Tabs = {}
+local ActiveTab = nil
+local TabOrder = 0
+
+local function createTab(name, icon)
+    TabOrder += 1
+    local order = TabOrder
+
+    local btn = new("TextButton", {
+        Parent = sidebar,
+        Size = UDim2.new(1, 0, 0, 36),
+        BackgroundColor3 = Theme.Element,
+        BackgroundTransparency = 0,
+        Text = "  " .. (icon and (icon .. "  ") or "") .. name,
+        TextColor3 = Theme.SubText,
+        Font = Enum.Font.Gotham,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        BorderSizePixel = 0,
+        AutoButtonColor = false,
+        LayoutOrder = order,
+        ZIndex = 13,
+    })
+    corner(btn, 7)
+
+    local page = new("ScrollingFrame", {
+        Parent = pageHolder,
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 4,
+        ScrollBarImageColor3 = Theme.Accent,
+        ScrollBarImageTransparency = 0.3,
+        Visible = false,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        ZIndex = 13,
+    })
+    pad(page, 0, 30, 0, 8)
+    list(page, 6)
+
+    local tab = {
+        Name = name,
+        Page = page,
+        Button = btn,
+        Count = 0,
+    }
+
+    function tab:NextOrder()
+        self.Count += 1
+        return self.Count
+    end
+
+    local function setActive()
+        for _, t in ipairs(Tabs) do
+            t.Page.Visible = false
+            t.Button.BackgroundColor3 = Theme.Element
+            t.Button.TextColor3 = Theme.SubText
+        end
+        tab.Page.Visible = true
+        tab.Button.BackgroundColor3 = Theme.Accent
+        tab.Button.TextColor3 = Theme.Text
+        ActiveTab = tab
+    end
+    tab.SetActive = setActive
+
+    btn.MouseEnter:Connect(function()
+        if ActiveTab ~= tab then
+            tween(btn, 0.12, {BackgroundColor3 = Theme.ElementHov})
+        end
+    end)
+    btn.MouseLeave:Connect(function()
+        if ActiveTab ~= tab then
+            tween(btn, 0.12, {BackgroundColor3 = Theme.Element})
+        end
+    end)
+    btn.MouseButton1Click:Connect(setActive)
+
+    table.insert(Tabs, tab)
+    if #Tabs == 1 then
+        setActive()
+    end
+    return tab
+end
+
+-- ============================================================
+-- UI ELEMENTS
+-- ============================================================
+local function createSection(tab, title)
+    local order = tab:NextOrder()
+    local holder = new("Frame", {
+        Parent = tab.Page,
+        Size = UDim2.new(1, 0, 0, 26),
+        BackgroundTransparency = 1,
+        LayoutOrder = order,
+        ZIndex = 14,
+    })
+    new("Frame", {
+        Parent = holder,
+        Position = UDim2.new(0, 0, 0, 12),
+        Size = UDim2.new(0, 18, 0, 2),
+        BackgroundColor3 = Theme.Accent,
+        BorderSizePixel = 0,
+        ZIndex = 14,
+    })
+    new("TextLabel", {
+        Parent = holder,
+        Position = UDim2.new(0, 24, 0, 0),
+        Size = UDim2.new(1, -24, 1, 0),
+        BackgroundTransparency = 1,
+        Text = title,
+        TextColor3 = Theme.Accent,
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 14,
+    })
+    new("Frame", {
+        Parent = holder,
+        Position = UDim2.new(0, 30 + #title * 7 + 8, 0, 12),
+        Size = UDim2.new(1, -(30 + #title * 7 + 8), 0, 1),
+        BackgroundColor3 = Theme.Border,
+        BorderSizePixel = 0,
+        ZIndex = 14,
+    })
+end
+
+local function createButton(tab, name, callback)
+    local order = tab:NextOrder()
+    local btn = new("TextButton", {
+        Parent = tab.Page,
+        Size = UDim2.new(1, 0, 0, 36),
+        BackgroundColor3 = Theme.Element,
+        BackgroundTransparency = 0,
+        Text = "",
+        BorderSizePixel = 0,
+        AutoButtonColor = false,
+        LayoutOrder = order,
+        ZIndex = 14,
+    })
+    corner(btn, 7)
+    new("TextLabel", {
+        Parent = btn,
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Text = name,
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.Gotham,
+        TextSize = 13,
+        ZIndex = 15,
+    })
+    btn.MouseEnter:Connect(function()
+        tween(btn, 0.1, {BackgroundColor3 = Theme.ElementHov})
+    end)
+    btn.MouseLeave:Connect(function()
+        tween(btn, 0.1, {BackgroundColor3 = Theme.Element})
+    end)
+    btn.MouseButton1Click:Connect(function()
+        tween(btn, 0.05, {BackgroundColor3 = Theme.Accent})
+        if callback then
+            pcall(callback)
+        end
+        task.wait(0.08)
+        tween(btn, 0.15, {BackgroundColor3 = Theme.Element})
+    end)
+end
+
+local function createToggle(tab, name, default, callback)
+    local order = tab:NextOrder()
+    local state = default or false
+
+    local row = new("Frame", {
+        Parent = tab.Page,
+        Size = UDim2.new(1, 0, 0, 36),
+        BackgroundColor3 = Theme.Element,
+        BackgroundTransparency = 0,
+        BorderSizePixel = 0,
+        LayoutOrder = order,
+        ZIndex = 14,
+    })
+    corner(row, 7)
+    new("TextLabel", {
+        Parent = row,
+        Position = UDim2.new(0, 12, 0, 0),
+        Size = UDim2.new(1, -70, 1, 0),
+        BackgroundTransparency = 1,
+        Text = name,
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.Gotham,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 15,
+    })
+    local sw = new("Frame", {
+        Parent = row,
+        Size = UDim2.new(0, 40, 0, 20),
+        Position = UDim2.new(1, -50, 0.5, -10),
+        BackgroundColor3 = Theme.Bg,
+        BorderSizePixel = 0,
+        ZIndex = 15,
+    })
+    corner(sw, 10)
+    local knob = new("Frame", {
+        Parent = sw,
+        Size = UDim2.new(0, 16, 0, 16),
+        Position = UDim2.new(0, 2, 0.5, -8),
+        BackgroundColor3 = Theme.SubText,
+        BorderSizePixel = 0,
+        ZIndex = 16,
+    })
+    corner(knob, 8)
+
+    local function update()
+        if state then
+            tween(knob, 0.12, {
+                Position = UDim2.new(1, -18, 0.5, -8),
+                BackgroundColor3 = Theme.Text
+            })
+            tween(sw, 0.12, {BackgroundColor3 = Theme.Accent})
+        else
+            tween(knob, 0.12, {
+                Position = UDim2.new(0, 2, 0.5, -8),
+                BackgroundColor3 = Theme.SubText
+            })
+            tween(sw, 0.12, {BackgroundColor3 = Theme.Bg})
+        end
+    end
+    update()
+
+    local hit = new("TextButton", {
+        Parent = row,
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "",
+        ZIndex = 20,
+    })
+    hit.MouseButton1Click:Connect(function()
+        state = not state
+        update()
+        if callback then
+            pcall(callback, state)
+        end
+    end)
+
+    return {
+        Set = function(v)
+            state = v
+            update()
+            if callback then pcall(callback, state) end
+        end,
+        Get = function() return state end,
+    }
+end
+
+local function createSlider(tab, name, min, max, default, callback)
+    local order = tab:NextOrder()
+    local value = default or min
+
+    local row = new("Frame", {
+        Parent = tab.Page,
+        Size = UDim2.new(1, 0, 0, 52),
+        BackgroundColor3 = Theme.Element,
+        BackgroundTransparency = 0,
+        BorderSizePixel = 0,
+        LayoutOrder = order,
+        ZIndex = 14,
+    })
+    corner(row, 7)
+    new("TextLabel", {
+        Parent = row,
+        Position = UDim2.new(0, 12, 0, 5),
+        Size = UDim2.new(1, -70, 0, 18),
+        BackgroundTransparency = 1,
+        Text = name,
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.Gotham,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 15,
+    })
+    local valLbl = new("TextLabel", {
+        Parent = row,
+        Position = UDim2.new(1, -64, 0, 5),
+        Size = UDim2.new(0, 52, 0, 18),
+        BackgroundTransparency = 1,
+        Text = tostring(value),
+        TextColor3 = Theme.Accent,
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        ZIndex = 15,
+    })
+    local bar = new("Frame", {
+        Parent = row,
+        Position = UDim2.new(0, 12, 0, 32),
+        Size = UDim2.new(1, -24, 0, 8),
+        BackgroundColor3 = Theme.Bg,
+        BorderSizePixel = 0,
+        ZIndex = 15,
+    })
+    corner(bar, 4)
+    local fill = new("Frame", {
+        Parent = bar,
+        Size = UDim2.new(0, 0, 1, 0),
+        BackgroundColor3 = Theme.Accent,
+        BorderSizePixel = 0,
+        ZIndex = 16,
+    })
+    corner(fill, 4)
+
+    local function updateUI()
+        local pct = (value - min) / math.max(max - min, 0.001)
+        fill.Size = UDim2.new(math.clamp(pct, 0, 1), 0, 1, 0)
+        valLbl.Text = string.format("%.0f", value)
+    end
+    updateUI()
+
+    local dragging = false
+    local function fromInput(input)
+        local rel = math.clamp(
+            (input.Position.X - bar.AbsolutePosition.X) / bar.AbsoluteSize.X,
+            0, 1
+        )
+        value = min + (max - min) * rel
+        updateUI()
+        if callback then pcall(callback, value) end
+    end
+
+    bar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            fromInput(input)
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    UIS.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch) then
+            fromInput(input)
+        end
+    end)
+
+    return {
+        Set = function(v)
+            value = math.clamp(v, min, max)
+            updateUI()
+            if callback then pcall(callback, value) end
+        end,
+        Get = function() return value end,
+    }
+end
+
+local function createInput(tab, name, placeholder, callback)
+    local order = tab:NextOrder()
+    local row = new("Frame", {
+        Parent = tab.Page,
+        Size = UDim2.new(1, 0, 0, 36),
+        BackgroundColor3 = Theme.Element,
+        BackgroundTransparency = 0,
+        BorderSizePixel = 0,
+        LayoutOrder = order,
+        ZIndex = 14,
+    })
+    corner(row, 7)
+    new("TextLabel", {
+        Parent = row,
+        Position = UDim2.new(0, 12, 0, 0),
+        Size = UDim2.new(0, 110, 1, 0),
+        BackgroundTransparency = 1,
+        Text = name,
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.Gotham,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 15,
+    })
+    local box = new("TextBox", {
+        Parent = row,
+        Position = UDim2.new(0, 120, 0, 6),
+        Size = UDim2.new(1, -132, 0, 24),
+        BackgroundColor3 = Theme.Bg,
+        BorderSizePixel = 0,
+        Text = "",
+        PlaceholderText = placeholder or "",
+        PlaceholderColor3 = Theme.SubText,
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.Gotham,
+        TextSize = 13,
+        ClipsDescendants = true,
+        ClearTextOnFocus = false,
+        ZIndex = 15,
+    })
+    corner(box, 4)
+    pad(box, 0, 0, 8, 4)
+    box.FocusLost:Connect(function()
+        if callback then pcall(callback, box.Text) end
+    end)
+end
+
+local function createDropdown(tab, name, options, default, callback)
+    local order = tab:NextOrder()
+    local opts = options or {}
+    local current = default or opts[1] or ""
+    local expanded = false
+
+    local row = new("Frame", {
+        Parent = tab.Page,
+        Size = UDim2.new(1, 0, 0, 36),
+        BackgroundColor3 = Theme.Element,
+        BackgroundTransparency = 0,
+        BorderSizePixel = 0,
+        LayoutOrder = order,
+        ZIndex = 14,
+    })
+    corner(row, 7)
+
+    new("TextLabel", {
+        Parent = row,
+        Position = UDim2.new(0, 12, 0, 0),
+        Size = UDim2.new(0, 110, 1, 0),
+        BackgroundTransparency = 1,
+        Text = name,
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.Gotham,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 15,
+    })
+    local curLbl = new("TextLabel", {
+        Parent = row,
+        Position = UDim2.new(1, -170, 0, 0),
+        Size = UDim2.new(0, 140, 1, 0),
+        BackgroundTransparency = 1,
+        Text = current,
+        TextColor3 = Theme.Accent,
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        ClipsDescendants = true,
+        ZIndex = 15,
+    })
+    local arrow = new("TextLabel", {
+        Parent = row,
+        Position = UDim2.new(1, -26, 0, 0),
+        Size = UDim2.new(0, 20, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "▼",
+        TextColor3 = Theme.SubText,
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+        ZIndex = 15,
+    })
+    local hit = new("TextButton", {
+        Parent = row,
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "",
+        ZIndex = 20,
+    })
+
+    local listFrame = new("Frame", {
+        Parent = row,
+        Position = UDim2.new(0, 0, 1, 4),
+        Size = UDim2.new(1, 0, 0, 0),
+        BackgroundColor3 = Theme.Bg,
+        BorderSizePixel = 0,
+        Visible = false,
+        ClipsDescendants = true,
+        ZIndex = 30,
+    })
+    corner(listFrame, 6)
+    stroke(listFrame, Theme.Border, 1, 0)
+    pad(listFrame, 4, 4, 4, 4)
+    list(listFrame, 3)
+
+    local function rebuild()
+        for _, c in listFrame:GetChildren() do
+            if c:IsA("TextButton") then c:Destroy() end
+        end
+        for i, opt in ipairs(opts) do
+            local ob = new("TextButton", {
+                Parent = listFrame,
+                Size = UDim2.new(1, 0, 0, 28),
+                BackgroundColor3 = Theme.Panel,
+                Text = opt,
+                TextColor3 = Theme.Text,
+                Font = Enum.Font.Gotham,
+                TextSize = 12,
+                BorderSizePixel = 0,
+                AutoButtonColor = false,
+                LayoutOrder = i,
+                ZIndex = 31,
+            })
+            corner(ob, 4)
+            ob.MouseEnter:Connect(function()
+                tween(ob, 0.08, {BackgroundColor3 = Theme.Accent})
+            end)
+            ob.MouseLeave:Connect(function()
+                tween(ob, 0.08, {BackgroundColor3 = Theme.Panel})
+            end)
+            ob.MouseButton1Click:Connect(function()
+                current = opt
+                curLbl.Text = opt
+                expanded = false
+                tween(listFrame, 0.12, {Size = UDim2.new(1, 0, 0, 0)})
+                task.wait(0.13)
+                listFrame.Visible = false
+                if callback then pcall(callback, opt) end
+            end)
+        end
+    end
+    rebuild()
+
+    hit.MouseButton1Click:Connect(function()
+        expanded = not expanded
+        if expanded then
+            listFrame.Visible = true
+            local h = math.min(#opts * 31 + 8, 200)
+            tween(listFrame, 0.15, {Size = UDim2.new(1, 0, 0, h)})
+        else
+            tween(listFrame, 0.15, {Size = UDim2.new(1, 0, 0, 0)})
+            task.wait(0.16)
+            listFrame.Visible = false
+        end
+    end)
+
+    return {
+        Set = function(v)
+            current = v
+            curLbl.Text = v
+            if callback then pcall(callback, v) end
+        end,
+        Refresh = function(newOpts)
+            opts = newOpts
+            rebuild()
+        end,
+        Get = function() return current end,
+    }
+end
+
+local function createColorPicker(tab, name, default, callback)
+    local order = tab:NextOrder()
+    local current = default or Palette[10]
+    local idx = 10
+    for i, c in ipairs(Palette) do
+        if c == current then idx = i; break end
+    end
+
+    local row = new("Frame", {
+        Parent = tab.Page,
+        Size = UDim2.new(1, 0, 0, 36),
+        BackgroundColor3 = Theme.Element,
+        BackgroundTransparency = 0,
+        BorderSizePixel = 0,
+        LayoutOrder = order,
+        ZIndex = 14,
+    })
+    corner(row, 7)
+    new("TextLabel", {
+        Parent = row,
+        Position = UDim2.new(0, 12, 0, 0),
+        Size = UDim2.new(1, -104, 1, 0),
+        BackgroundTransparency = 1,
+        Text = name,
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.Gotham,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 15,
+    })
+    local prev = new("TextButton", {
+        Parent = row,
+        Position = UDim2.new(1, -78, 0.5, -12),
+        Size = UDim2.new(0, 22, 0, 24),
+        BackgroundColor3 = Theme.Bg,
+        Text = "◄",
+        TextColor3 = Theme.SubText,
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+        BorderSizePixel = 0,
+        AutoButtonColor = false,
+        ZIndex = 15,
+    })
+    corner(prev, 4)
+    local swatch = new("Frame", {
+        Parent = row,
+        Position = UDim2.new(1, -54, 0.5, -12),
+        Size = UDim2.new(0, 24, 0, 24),
+        BackgroundColor3 = current,
+        BorderSizePixel = 0,
+        ZIndex = 15,
+    })
+    corner(swatch, 4)
+    stroke(swatch, Theme.Border, 1, 0)
+    local nxt = new("TextButton", {
+        Parent = row,
+        Position = UDim2.new(1, -28, 0.5, -12),
+        Size = UDim2.new(0, 22, 0, 24),
+        BackgroundColor3 = Theme.Bg,
+        Text = "►",
+        TextColor3 = Theme.SubText,
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+        BorderSizePixel = 0,
+        AutoButtonColor = false,
+        ZIndex = 15,
+    })
+    corner(nxt, 4)
+
+    local function apply()
+        swatch.BackgroundColor3 = current
+        if callback then pcall(callback, current) end
+    end
+    prev.MouseButton1Click:Connect(function()
+        idx -= 1
+        if idx < 1 then idx = #Palette end
+        current = Palette[idx]
+        apply()
+    end)
+    nxt.MouseButton1Click:Connect(function()
+        idx += 1
+        if idx > #Palette then idx = 1 end
+        current = Palette[idx]
+        apply()
+    end)
+
+    return {Get = function() return current end}
+end
+
+-- ============================================================
+-- GLOBAL STATE
+-- ============================================================
+local State = {
+    Target = nil,
+    GunOn = false,
+    GunColor = Color3.fromRGB(30, 30, 30),
+    GunShape = "Pistol",
+    CuffsOn = false,
+    CuffsColor = Color3.fromRGB(200, 200, 200),
+    BadgeOn = false,
+    BadgeColor = Color3.fromRGB(255, 215, 0),
+    CapOn = false,
+    CapColor = Color3.fromRGB(20, 40, 100),
+    CapStripe = Color3.fromRGB(255, 215, 0),
+    Noclip = false,
+    Fly = false,
+    FlySpeed = 55,
+    WalkSpeed = 16,
+    JumpPower = 50,
+    Reach = 15,
+    ESPOn = false,
+    ESPColor = Color3.fromRGB(255, 60, 60),
+    TPToolOn = false,
+    TPMode = "Teleport",
+    HeadSitOn = false,
+    FollowOn = false,
+    LookAtOn = false,
+    ForceLookOn = false,
+    SpyOn = false,
+    WeldOn = false,
+    WeldOffset = Vector3.new(0, 0, 0),
+    AntiVoid = false,
+    AntiFling = false,
+    HitboxOn = false,
+    HitboxSize = 5,
+    SpawnPos = Vector3.new(0, 100, 0),
+    HitboxOriginals = {},
+    TargetRotateOn = false,
+}
+
+task.spawn(function()
+    while true do
+        local hrp = getRoot(LocalPlayer)
+        if hrp then
+            State.SpawnPos = hrp.Position + Vector3.new(0, 5, 0)
+        end
+        task.wait(1)
+    end
+end)
+
+-- ============================================================
+-- POLICE GEAR
+-- ============================================================
+local function createGun()
+    clearLocalItem("PoliceGun")
+    local rh = getLocalRightHand()
+    if not rh then return end
+    local gun = Instance.new("Model")
+    gun.Name = "PoliceGun"
+
+    local body = new("Part", {
+        Name = "Body",
+        Size = Vector3.new(0.4, 0.5, 1.3),
+        Color = State.GunColor,
+        Material = Enum.Material.Metal,
+        CanCollide = false,
+        Massless = true,
+        Parent = gun,
+    })
+    local barrel = new("Part", {
+        Name = "Barrel",
+        Size = Vector3.new(0.2, 0.2, 1.6),
+        Color = Color3.fromRGB(12, 12, 12),
+        Material = Enum.Material.Metal,
+        CanCollide = false,
+        Massless = true,
+        Parent = gun,
+    })
+    local grip = new("Part", {
+        Name = "Grip",
+        Size = Vector3.new(0.35, 0.85, 0.3),
+        Color = State.GunColor,
+        Material = Enum.Material.Metal,
+        CanCollide = false,
+        Massless = true,
+        Parent = gun,
+    })
+    local trigger = new("Part", {
+        Name = "Trigger",
+        Size = Vector3.new(0.15, 0.22, 0.4),
+        Color = Color3.fromRGB(10, 10, 10),
+        Material = Enum.Material.Metal,
+        CanCollide = false,
+        Massless = true,
+        Parent = gun,
+    })
+
+    gun.PrimaryPart = body
+    body.CFrame = rh.CFrame * CFrame.new(0, -0.4, -0.9) * CFrame.Angles(0, math.rad(90), 0)
+    barrel.CFrame = body.CFrame * CFrame.new(0, 0, -1.05)
+    grip.CFrame = body.CFrame * CFrame.new(0, -0.6, 0.42)
+    trigger.CFrame = body.CFrame * CFrame.new(0, -0.4, -0.2)
+
+    weldTo(rh, body, nil)
+    weldTo(body, barrel)
+    weldTo(body, grip)
+    weldTo(body, trigger)
+
+    gun.Parent = getChar(LocalPlayer)
+end
+
+local function fireGun()
+    local char = getChar(LocalPlayer)
+    if not char then return end
+    local gun = char:FindFirstChild("PoliceGun")
+    if not gun then return end
+    local barrel = gun:FindFirstChild("Barrel")
+    if not barrel then return end
+
+    local origin = barrel.Position
+    local dir = barrel.CFrame.LookVector * 600
+    local params = RaycastParams.new()
+    params.FilterDescendantsInstances = {char, gun}
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.IgnoreWater = true
+
+    local result = Workspace:Raycast(origin, dir, params)
+    local endPos = result and result.Position or (origin + dir)
+
+    local beam = new("Part", {
+        Material = Enum.Material.Neon,
+        Color = Color3.fromRGB(255, 240, 90),
+        Anchored = true,
+        CanCollide = false,
+        Size = Vector3.new(0.1, 0.1, (endPos - origin).Magnitude),
+        CFrame = CFrame.new(origin, endPos) * CFrame.new(0, 0, -(endPos - origin).Magnitude/2),
+        Parent = Workspace,
+    })
+    tween(beam, 0.15, {Transparency = 1})
+    task.delay(0.2, function() beam:Destroy() end)
+
+    if result and result.Instance then
+        local hit = new("Part", {
+            Material = Enum.Material.Neon,
+            Color = Color3.fromRGB(255, 110, 30),
+            Shape = Enum.PartType.Ball,
+            Size = Vector3.new(0.35, 0.35, 0.35),
+            Anchored = true,
+            CanCollide = false,
+            Position = result.Position,
+            Parent = Workspace,
+        })
+        tween(hit, 0.3, {Size = Vector3.new(3.2, 3.2, 3.2), Transparency = 1})
+        task.delay(0.35, function() hit:Destroy() end)
+        local hum = result.Instance.Parent and result.Instance.Parent:FindFirstChildOfClass("Humanoid")
+        if hum then
+            pcall(function() hum:TakeDamage(25) end)
+        end
+    end
+end
+
+UIS.InputBegan:Connect(function(input, gp)
+    if gp then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 and State.GunOn then
+        fireGun()
+    end
+end)
+
+local function createCuffs()
+    clearLocalItem("PoliceCuffs")
+    local lh = getLocalLeftHand()
+    if not lh then return end
+    local cuffs = Instance.new("Model")
+    cuffs.Name = "PoliceCuffs"
+
+    local r1 = new("Part", {
+        Name = "Ring1",
+        Shape = Enum.PartType.Ball,
+        Size = Vector3.new(0.6, 0.6, 0.6),
+        Color = State.CuffsColor,
+        Material = Enum.Material.Metal,
+        CanCollide = false,
+        Massless = true,
+        Transparency = 0.3,
+        Parent = cuffs,
+    })
+    local r2 = new("Part", {
+        Name = "Ring2",
+        Shape = Enum.PartType.Ball,
+        Size = Vector3.new(0.6, 0.6, 0.6),
+        Color = State.CuffsColor,
+        Material = Enum.Material.Metal,
+        CanCollide = false,
+        Massless = true,
+        Transparency = 0.3,
+        Parent = cuffs,
+    })
+    local chain = new("Part", {
+        Name = "Chain",
+        Size = Vector3.new(0.1, 0.1, 0.8),
+        Color = State.CuffsColor,
+        Material = Enum.Material.Metal,
+        CanCollide = false,
+        Massless = true,
+        Parent = cuffs,
+    })
+
+    r1.CFrame = lh.CFrame * CFrame.new(0.5, 0, 0)
+    r2.CFrame = lh.CFrame * CFrame.new(-0.5, 0, 0)
+    chain.CFrame = lh.CFrame
+    weldTo(lh, r1, nil)
+    weldTo(lh, r2, nil)
+    weldTo(lh, chain, nil)
+
+    cuffs.Parent = getChar(LocalPlayer)
+end
+
+local function createBadge()
+    clearLocalItem("PoliceBadge")
+    clearLocalItem("BadgeStar")
+    local torso = getLocalTorso()
+    if not torso then return end
+
+    local badge = new("Part", {
+        Name = "PoliceBadge",
+        Size = Vector3.new(0.35, 0.45, 0.08),
+        Color = State.BadgeColor,
+        Material = Enum.Material.Neon,
+        CanCollide = false,
+        Massless = true,
+        Parent = getChar(LocalPlayer),
+    })
+    local star = new("Part", {
+        Name = "BadgeStar",
+        Shape = Enum.PartType.Ball,
+        Size = Vector3.new(0.22, 0.22, 0.15),
+        Color = Color3.fromRGB(255, 255, 255),
+        Material = Enum.Material.Neon,
+        CanCollide = false,
+        Massless = true,
+        Parent = getChar(LocalPlayer),
+    })
+
+    badge.CFrame = torso.CFrame * CFrame.new(0.5, 0.3, -0.6)
+    star.CFrame = badge.CFrame * CFrame.new(0, 0, -0.05)
+    weldTo(torso, badge, nil)
+    weldTo(badge, star, nil)
+end
+
+local function createCap()
+    clearLocalItem("PoliceCap")
+    local head = getHead(LocalPlayer)
+    if not head then return end
+    local cap = Instance.new("Model")
+    cap.Name = "PoliceCap"
+
+    local top = new("Part", {
+        Name = "Top",
+        Shape = Enum.PartType.Cylinder,
+        Size = Vector3.new(0.8, 1.3, 1.3),
+        Color = State.CapColor,
+        Material = Enum.Material.Fabric,
+        CanCollide = false,
+        Massless = true,
+        Parent = cap,
+    })
+    local stripe = new("Part", {
+        Name = "Stripe",
+        Shape = Enum.PartType.Cylinder,
+        Size = Vector3.new(0.32, 1.32, 1.32),
+        Color = State.CapStripe,
+        Material = Enum.Material.Neon,
+        CanCollide = false,
+        Massless = true,
+        Parent = cap,
+    })
+    local brim = new("Part", {
+        Name = "Brim",
+        Size = Vector3.new(1.2, 0.1, 0.6),
+        Color = State.CapColor,
+        Material = Enum.Material.Fabric,
+        CanCollide = false,
+        Massless = true,
+        Parent = cap,
+    })
+    local capBadge = new("Part", {
+        Name = "CapBadge",
+        Shape = Enum.PartType.Ball,
+        Size = Vector3.new(0.15, 0.15, 0.15),
+        Color = Color3.fromRGB(255, 215, 0),
+        Material = Enum.Material.Neon,
+        CanCollide = false,
+        Massless = true,
+        Parent = cap,
+    })
+
+    top.CFrame = head.CFrame * CFrame.new(0, 0.7, 0) * CFrame.Angles(0, 0, math.rad(90))
+    stripe.CFrame = top.CFrame * CFrame.new(0, -0.15, 0)
+    brim.CFrame = head.CFrame * CFrame.new(0, 0.55, -0.55)
+    capBadge.CFrame = head.CFrame * CFrame.new(0, 0.75, -0.6)
+
+    weldTo(head, top, nil)
+    weldTo(head, brim, nil)
+    weldTo(head, capBadge, nil)
+
+    cap.Parent = getChar(LocalPlayer)
+end
+
+-- ============================================================
+-- POLICE TAB
+-- ============================================================
+local PoliceTab = createTab("Police", "🚔")
+createSection(PoliceTab, "Weapons")
+
+createToggle(PoliceTab, "Equip Pistol (Click = Shoot)", false, function(state)
+    State.GunOn = state
+    if state then createGun() else clearLocalItem("PoliceGun") end
+end)
+createColorPicker(PoliceTab, "Gun Color", Color3.fromRGB(30, 30, 30), function(c)
+    State.GunColor = c
+    if State.GunOn then createGun() end
+end)
+createButton(PoliceTab, "🔥 Fire Pistol (Test)", function()
+    fireGun()
+end)
+
+createSection(PoliceTab, "Restraints")
+createToggle(PoliceTab, "Equip Handcuffs", false, function(state)
+    State.CuffsOn = state
+    if state then createCuffs() else clearLocalItem("PoliceCuffs") end
+end)
+createColorPicker(PoliceTab, "Cuffs Color", Color3.fromRGB(200, 200, 200), function(c)
+    State.CuffsColor = c
+    if State.CuffsOn then createCuffs() end
+end)
+createButton(PoliceTab, "🔒 Cuff Target (Freeze)", function()
+    if not State.Target then
+        notify("Error", "No target selected!", 3)
+        return
+    end
+    local hum = getHum(State.Target)
+    if hum then
+        hum.WalkSpeed = 0
+        hum.JumpPower = 0
+        hum.UseJumpPower = true
+        notify("Cuffed", State.Target.Name .. " is now cuffed!", 3)
+    end
+end)
+createButton(PoliceTab, "🔓 Uncuff Target", function()
+    if not State.Target then return end
+    local hum = getHum(State.Target)
+    if hum then
+        hum.WalkSpeed = 16
+        hum.JumpPower = 50
+        notify("Uncuffed", State.Target.Name .. " is free!", 3)
+    end
+end)
+
+createSection(PoliceTab, "Uniform")
+createToggle(PoliceTab, "Equip Badge", false, function(state)
+    State.BadgeOn = state
+    if state then createBadge() else
+        clearLocalItem("PoliceBadge")
+        clearLocalItem("BadgeStar")
+    end
+end)
+createColorPicker(PoliceTab, "Badge Color", Color3.fromRGB(255, 215, 0), function(c)
+    State.BadgeColor = c
+    if State.BadgeOn then createBadge() end
+end)
+
+createToggle(PoliceTab, "Equip Cap (with Stripe)", false, function(state)
+    State.CapOn = state
+    if state then createCap() else clearLocalItem("PoliceCap") end
+end)
+createColorPicker(PoliceTab, "Cap Color", Color3.fromRGB(20, 40, 100), function(c)
+    State.CapColor = c
+    if State.CapOn then createCap() end
+end)
+createColorPicker(PoliceTab, "Cap Stripe Color", Color3.fromRGB(255, 215, 0), function(c)
+    State.CapStripe = c
+    if State.CapOn then createCap() end
+end)
+
+createSection(PoliceTab, "Announcement")
+createButton(PoliceTab, "📢 Send: تم دخول شرطه عليك", function()
+    local msg = "تم دخول شرطه عليك"
+    pcall(function()
+        local ev = ReplicatedStorage:FindFirstChild("DefaultChatSystemChatEvents")
+        if ev and ev:FindFirstChild("SayMessageRequest") then
+            ev.SayMessageRequest:FireServer(msg, "All")
+        else
+            if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+                local ch = TextChatService.TextChannels:FindFirstChild("RBXGeneral")
+                if ch then
+                    ch:SendAsync(msg)
+                end
+            end
+        end
+    end)
+    notify("Chat Sent", msg, 3)
+end)
+
+-- ============================================================
+-- MOVEMENT TAB
+-- ============================================================
+local MoveTab = createTab("Movement", "🏃")
+createSection(MoveTab, "Core Movement")
+
+local noclipConn = nil
+createToggle(MoveTab, "Noclip", false, function(state)
+    State.Noclip = state
+    if noclipConn then
+        noclipConn:Disconnect()
+        noclipConn = nil
+    end
+    if state then
+        noclipConn = RunService.Stepped:Connect(function()
+            local char = getChar(LocalPlayer)
+            if char then
+                for _, part in char:GetDescendants() do
+                    if part:IsA("BasePart") then
+                        part.CanCollide = false
+                    end
+                end
+            end
+        end)
+    else
+        local char = getChar(LocalPlayer)
+        if char then
+            for _, part in char:GetDescendants() do
+                if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+                    part.CanCollide = true
+                end
+            end
+        end
+    end
+end)
+
+local flyBV, flyBG, flyConn = nil, nil, nil
+createToggle(MoveTab, "Fly (WASD + Space/Ctrl)", false, function(state)
+    State.Fly = state
+    if flyConn then flyConn:Disconnect(); flyConn = nil end
+    if flyBV then flyBV:Destroy(); flyBV = nil end
+    if flyBG then flyBG:Destroy(); flyBG = nil end
+    if state then
+        local hrp = getRoot(LocalPlayer)
+        if not hrp then return end
+        flyBV = new("BodyVelocity", {
+            MaxForce = Vector3.new(1e5, 1e5, 1e5),
+            Velocity = Vector3.zero,
+            Parent = hrp,
+        })
+        flyBG = new("BodyGyro", {
+            MaxTorque = Vector3.new(1e5, 1e5, 1e5),
+            D = 10,
+            P = 1e4,
+            CFrame = hrp.CFrame,
+            Parent = hrp,
+        })
+        flyConn = RunService.Heartbeat:Connect(function()
+            if not (flyBV and flyBG) then return end
+            local cam = Camera.CFrame
+            local dir = Vector3.zero
+            if UIS:IsKeyDown(Enum.KeyCode.W) then dir += cam.LookVector end
+            if UIS:IsKeyDown(Enum.KeyCode.S) then dir -= cam.LookVector end
+            if UIS:IsKeyDown(Enum.KeyCode.A) then dir -= cam.RightVector end
+            if UIS:IsKeyDown(Enum.KeyCode.D) then dir += cam.RightVector end
+            if UIS:IsKeyDown(Enum.KeyCode.Space) then dir += Vector3.new(0, 1, 0) end
+            if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then dir -= Vector3.new(0, 1, 0) end
+            flyBV.Velocity = dir.Magnitude > 0 and dir.Unit * State.FlySpeed or Vector3.zero
+            flyBG.CFrame = cam
+        end)
+    end
+end)
+createSlider(MoveTab, "Fly Speed", 10, 500, 55, function(v)
+    State.FlySpeed = v
+end)
+
+createSlider(MoveTab, "WalkSpeed", 1, 500, 16, function(v)
+    State.WalkSpeed = v
+    local hum = getHum(LocalPlayer)
+    if hum then hum.WalkSpeed = v end
+end)
+createSlider(MoveTab, "JumpPower", 1, 500, 50, function(v)
+    State.JumpPower = v
+    local hum = getHum(LocalPlayer)
+    if hum then
+        hum.UseJumpPower = true
+        hum.JumpPower = v
+    end
+end)
+
+createSection(MoveTab, "TP Tool")
+createToggle(MoveTab, "Enable TP Tool (Click Ground)", false, function(state)
+    State.TPToolOn = state
+    if state then
+        notify("TP Tool", "Click on the ground to teleport", 3)
+    end
+end)
+createDropdown(MoveTab, "TP Mode", {"Teleport", "Tween", "Fly To"}, "Teleport", function(opt)
+    State.TPMode = opt
+end)
+
+UIS.InputBegan:Connect(function(input, gp)
+    if gp then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    and State.TPToolOn and not State.GunOn then
+        local mouse = LocalPlayer:GetMouse()
+        local hrp = getRoot(LocalPlayer)
+        if not hrp then return end
+        local targetPos = mouse.Hit.Position + Vector3.new(0, 3, 0)
+        if State.TPMode == "Teleport" then
+            hrp.CFrame = CFrame.new(targetPos)
+        elseif State.TPMode == "Tween" then
+            tween(hrp, 1, {CFrame = CFrame.new(targetPos)})
+        elseif State.TPMode == "Fly To" then
+            local start = hrp.Position
+            for i = 1, 30 do
+                task.wait(0.02)
+                hrp.CFrame = CFrame.new(start:Lerp(targetPos, i / 30))
+            end
+        end
+    end
+end)
+
+-- ============================================================
+-- TARGET TAB
+-- ============================================================
+local TargetTab = createTab("Target", "🎯")
+createSection(TargetTab, "Target Selection")
+
+local function getPlayerList()
+    local names = {}
+    for _, p in Players:GetPlayers() do
+        if p ~= LocalPlayer then
+            table.insert(names, p.Name .. " (@" .. (p.DisplayName or p.Name) .. ")")
+        end
+    end
+    if #names == 0 then names = {"(no players)"} end
+    return names
+end
+
+local targetDropdown = createDropdown(TargetTab, "Target", getPlayerList(), "None", function(opt)
+    local name = opt:match("^([^%s]+)")
+    for _, p in Players:GetPlayers() do
+        if p.Name == name then
+            State.Target = p
+            notify("Target Set", p.Name, 2)
+            break
+        end
+    end
+end)
+
+createButton(TargetTab, "🔄 Refresh Player List", function()
+    targetDropdown.Refresh(getPlayerList())
+end)
+
+createSection(TargetTab, "ESP System")
+
+local espDrawings = {}
+local function createESP(plr)
+    if espDrawings[plr] then return end
+    if not Drawing then return end
+    local d = {
+        Box = Drawing.new("Square"),
+        Name = Drawing.new("Text"),
+        Dist = Drawing.new("Text"),
+        HpBg = Drawing.new("Square"),
+        HpBar = Drawing.new("Square"),
+        Tracer = Drawing.new("Line"),
+    }
+    d.Box.Thickness = 1
+    d.Box.Filled = false
+    d.Box.Visible = false
+    d.Name.Size = 14
+    d.Name.Center = true
+    d.Name.Outline = true
+    d.Name.Visible = false
+    d.Dist.Size = 12
+    d.Dist.Center = true
+    d.Dist.Outline = true
+    d.Dist.Visible = false
+    d.HpBg.Filled = true
+    d.HpBg.Visible = false
+    d.HpBar.Filled = true
+    d.HpBar.Visible = false
+    d.Tracer.Thickness = 1
+    d.Tracer.Visible = false
+    espDrawings[plr] = d
+end
+
+local function hideESP(d)
+    for _, v in pairs(d) do
+        if v.Visible ~= nil then v.Visible = false end
+    end
+end
+
+RunService.RenderStepped:Connect(function()
+    for _, plr in Players:GetPlayers() do
+        if plr == LocalPlayer then
+            if espDrawings[plr] then
+                for _, v in pairs(espDrawings[plr]) do
+                    if v.Remove then v:Remove() end
+                end
+                espDrawings[plr] = nil
+            end
+            continue
+        end
+        createESP(plr)
+        local d = espDrawings[plr]
+        if not d then continue end
+        local char = plr.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        local head = char and char:FindFirstChild("Head")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not (hrp and head and hum) or hum.Health <= 0 or not State.ESPOn then
+            hideESP(d)
+            continue
+        end
+        local hPos, hOn = Camera:WorldToViewportPoint(head.Position + Vector3.new(0, 0.5, 0))
+        local fPos, fOn = Camera:WorldToViewportPoint(hrp.Position - Vector3.new(0, 3, 0))
+        if not (hOn and fOn) then
+            hideESP(d)
+            continue
+        end
+        local height = math.abs(fPos.Y - hPos.Y)
+        local width = height / 2
+        local isTarget = plr == State.Target
+        local color = isTarget and Color3.fromRGB(0, 255, 0) or State.ESPColor
+
+        d.Box.Visible = true
+        d.Box.Size = Vector2.new(width, height)
+        d.Box.Position = Vector2.new(hPos.X - width/2, hPos.Y)
+        d.Box.Color = color
+
+        d.Name.Visible = true
+        d.Name.Text = plr.Name
+        d.Name.Position = Vector2.new(hPos.X, hPos.Y - 20)
+        d.Name.Color = color
+
+        local dist = (hrp.Position - Camera.CFrame.Position).Magnitude
+        d.Dist.Visible = true
+        d.Dist.Text = string.format("[%d]", math.floor(dist))
+        d.Dist.Position = Vector2.new(hPos.X, fPos.Y + 5)
+        d.Dist.Color = Color3.fromRGB(255, 255, 255)
+
+        local pct = hum.Health / math.max(hum.MaxHealth, 1)
+        d.HpBg.Visible = true
+        d.HpBg.Position = Vector2.new(hPos.X - width/2 - 6, hPos.Y)
+        d.HpBg.Size = Vector2.new(4, height)
+        d.HpBg.Color = Color3.fromRGB(0, 0, 0)
+
+        d.HpBar.Visible = true
+        d.HpBar.Position = Vector2.new(hPos.X - width/2 - 6, hPos.Y + height * (1 - pct))
+        d.HpBar.Size = Vector2.new(4, height * pct)
+        d.HpBar.Color = Color3.fromRGB(
+            math.floor(255 * (1 - pct)),
+            math.floor(255 * pct),
+            0
+        )
+
+        d.Tracer.Visible = true
+        d.Tracer.From = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y)
+        d.Tracer.To = Vector2.new(hPos.X, hPos.Y)
+        d.Tracer.Color = color
+    end
+end)
+
+createToggle(TargetTab, "ESP (Best System)", false, function(state)
+    State.ESPOn = state
+end)
+createColorPicker(TargetTab, "ESP Color", Color3.fromRGB(255, 60, 60), function(c)
+    State.ESPColor = c
+end)
+
+createSection(TargetTab, "Target Actions")
+createButton(TargetTab, "📍 Teleport to Target", function()
+    if not State.Target then notify("Error", "No target!", 2); return end
+    local lr, tr = getRoot(LocalPlayer), getRoot(State.Target)
+    if lr and tr then
+        lr.CFrame = tr.CFrame * CFrame.new(0, 0, -3)
+    end
+end)
+createButton(TargetTab, "👁️ Spy (Target POV)", function()
+    if not State.Target then notify("Error", "No target!", 2); return end
+    local hum = getHum(State.Target)
+    if hum then
+        Camera.CameraSubject = hum
+        State.SpyOn = true
+        notify("Spy", "Viewing " .. State.Target.Name, 3)
+    end
+end)
+createButton(TargetTab, "🛑 Stop Spy", function()
+    local hum = getHum(LocalPlayer)
+    if hum then Camera.CameraSubject = hum end
+    State.SpyOn = false
+end)
+
+createToggle(TargetTab, "Head Sit", false, function(state) State.HeadSitOn = state end)
+createToggle(TargetTab, "Follow Target", false, function(state) State.FollowOn = state end)
+createToggle(TargetTab, "Look At Target", false, function(state) State.LookAtOn = state end)
+createToggle(TargetTab, "Force Target Look At You", false, function(state) State.ForceLookOn = state end)
+
+createButton(TargetTab, "🎒 View Target Inventory", function()
+    if not State.Target then return end
+    local char = getChar(State.Target)
+    if not char then return end
+    local items = {}
+    for _, v in char:GetChildren() do
+        if v:IsA("Tool") or v:IsA("Accessory") then
+            table.insert(items, v.Name)
+        end
+    end
+    local bp = State.Target:FindFirstChild("Backpack")
+    if bp then
+        for _, v in bp:GetChildren() do
+            if v:IsA("Tool") then
+                table.insert(items, v.Name .. " (bag)")
+            end
+        end
+    end
+    local text = #items > 0 and table.concat(items, ", ") or "Empty"
+    notify(State.Target.Name .. "'s Inventory", text, 6)
+end)
+
+RunService.Heartbeat:Connect(function()
+    if not State.Target then return end
+    local lr = getRoot(LocalPlayer)
+    local tr = getRoot(State.Target)
+    local thead = getHead(State.Target)
+
+    if State.HeadSitOn and lr and thead then
+        lr.CFrame = thead.CFrame * CFrame.new(0, 1, 0)
+        lr.Velocity = Vector3.zero
+        lr.RotVelocity = Vector3.zero
+    end
+    if State.FollowOn and lr and tr then
+        if (tr.Position - lr.Position).Magnitude > 5 then
+            local hum = getHum(LocalPlayer)
+            if hum then hum:MoveTo(tr.Position) end
+        end
+    end
+    if State.LookAtOn and lr and tr then
+        lr.CFrame = CFrame.new(lr.Position, tr.Position)
+    end
+    if State.ForceLookOn and lr and tr then
+        tr.CFrame = CFrame.new(tr.Position, lr.Position)
+    end
+end)
+
+-- ============================================================
+-- COMBAT TAB
+-- ============================================================
+local CombatTab = createTab("Combat", "⚔️")
+createSection(CombatTab, "Reach System")
+
+createSlider(CombatTab, "Reach (Tool Size)", 1, 150, 15, function(v)
+    State.Reach = v
+end)
+
+RunService.Heartbeat:Connect(function()
+    local char = getChar(LocalPlayer)
+    if not char then return end
+    for _, tool in char:GetChildren() do
+        if tool:IsA("Tool") then
+            local handle = tool:FindFirstChild("Handle")
+            if handle then
+                handle.Size = Vector3.new(State.Reach, State.Reach, State.Reach)
+            end
+        end
+    end
+end)
+
+createSection(CombatTab, "Long Range Hit")
+createButton(CombatTab, "👊 Hit Nearest NPC (Long Range)", function()
+    local char = getChar(LocalPlayer)
+    local lr = getRoot(LocalPlayer)
+    if not (char and lr) then return end
+    local nearest, nd = nil, math.huge
+    for _, obj in Workspace:GetChildren() do
+        if obj:IsA("Model") and obj ~= char then
+            local hum = obj:FindFirstChildOfClass("Humanoid")
+            local hrp = obj:FindFirstChild("HumanoidRootPart")
+            if hum and hrp and not Players:GetPlayerFromCharacter(obj) then
+                local d = (hrp.Position - lr.Position).Magnitude
+                if d < nd and d < 600 then
+                    nearest = hum
+                    nd = d
+                end
+            end
+        end
+    end
+    if nearest then
+        nearest:TakeDamage(100)
+        notify("Hit NPC", "Dealt 100 damage", 2)
+    end
+end)
+
+createButton(CombatTab, "🎯 Hit Nearest Player (Long Range)", function()
+    local lr = getRoot(LocalPlayer)
+    if not lr then return end
+    local nearest, nd = nil, math.huge
+    for _, plr in Players:GetPlayers() do
+        if plr == LocalPlayer then continue end
+        local hrp = getRoot(plr)
+        if hrp then
+            local d = (hrp.Position - lr.Position).Magnitude
+            if d < nd and d < 600 then
+                nearest = plr
+                nd = d
+            end
+        end
+    end
+    if nearest then
+        local char = getChar(LocalPlayer)
+        if char then
+            for _, tool in char:GetChildren() do
+                if tool:IsA("Tool") then
+                    pcall(function() tool:Activate() end)
+                end
+            end
+        end
+        notify("Hit Player", "Targeted " .. nearest.Name, 2)
+    end
+end)
+
+createSection(CombatTab, "Hitbox Expansion")
+createToggle(CombatTab, "Hitbox Expansion", false, function(state)
+    State.HitboxOn = state
+    if not state and State.Target then
+        local char = getChar(State.Target)
+        if char and State.HitboxOriginals[char] then
+            for part, size in pairs(State.HitboxOriginals[char]) do
+                if part and part.Parent then
+                    part.Size = size
+                    part.Transparency = 0
+                    part.CanCollide = true
+                end
+            end
+            State.HitboxOriginals[char] = nil
+        end
+    end
+end)
+createSlider(CombatTab, "Hitbox Size", 2, 20, 5, function(v)
+    State.HitboxSize = v
+end)
+
+RunService.Heartbeat:Connect(function()
+    if not (State.HitboxOn and State.Target) then return end
+    local char = getChar(State.Target)
+    if not char then return end
+    if not State.HitboxOriginals[char] then
+        State.HitboxOriginals[char] = {}
+        for _, part in char:GetDescendants() do
+            if part:IsA("BasePart") then
+                State.HitboxOriginals[char][part] = part.Size
+            end
+        end
+    end
+    for _, part in char:GetDescendants() do
+        if part:IsA("BasePart") then
+            part.Size = Vector3.new(State.HitboxSize, State.HitboxSize, State.HitboxSize)
+            part.CanCollide = false
+            part.Transparency = 0.5
+        end
+    end
+end)
+
+-- ============================================================
+-- MISC TAB
+-- ============================================================
+local MiscTab = createTab("Misc", "⚙️")
+createSection(MiscTab, "Welding (Custom Offset)")
+
+createInput(MiscTab, "Offset X", "0", function(t)
+    State.WeldOffset = Vector3.new(tonumber(t) or 0, State.WeldOffset.Y, State.WeldOffset.Z)
+end)
+createInput(MiscTab, "Offset Y", "0", function(t)
+    State.WeldOffset = Vector3.new(State.WeldOffset.X, tonumber(t) or 0, State.WeldOffset.Z)
+end)
+createInput(MiscTab, "Offset Z", "0", function(t)
+    State.WeldOffset = Vector3.new(State.WeldOffset.X, State.WeldOffset.Y, tonumber(t) or 0)
+end)
+
+local weldConn = nil
+createToggle(MiscTab, "Weld to Target (Custom Offset)", false, function(state)
+    State.WeldOn = state
+    if weldConn then
+        weldConn:Disconnect()
+        weldConn = nil
+    end
+    if not state then return end
+    weldConn = RunService.Heartbeat:Connect(function()
+        local lr = getRoot(LocalPlayer)
+        local tr = getRoot(State.Target)
+        if lr and tr then
+            lr.CFrame = tr.CFrame * CFrame.new(State.WeldOffset)
+            lr.Velocity = Vector3.zero
+            lr.RotVelocity = Vector3.zero
+            attachPhysics(lr, tr)
+        end
+    end)
+end)
+
+createSection(MiscTab, "Weld Presets")
+createButton(MiscTab, "Platform Fly (-2.8 Y)", function()
+    State.WeldOffset = Vector3.new(0, -2.8, 0)
+    notify("Preset", "Platform Fly offset applied", 2)
+end)
+createButton(MiscTab, "Magic Carpet (-3.1 Y)", function()
+    State.WeldOffset = Vector3.new(0, -3.1, 0)
+    notify("Preset", "Magic Carpet offset applied", 2)
+end)
+createButton(MiscTab, "Elevator (-2.6 Y)", function()
+    State.WeldOffset = Vector3.new(0, -2.6, 0)
+    notify("Preset", "Elevator offset applied", 2)
+end)
+createButton(MiscTab, "Anti Jump (+3.5 Y)", function()
+    State.WeldOffset = Vector3.new(0, 3.5, 0)
+    notify("Preset", "Anti Jump offset applied", 2)
+end)
+createButton(MiscTab, "Reset Offset", function()
+    State.WeldOffset = Vector3.zero
+    notify("Preset", "Offset reset to 0", 2)
+end)
+
+createSection(MiscTab, "Protection")
+createToggle(MiscTab, "Anti-Void", false, function(state)
+    State.AntiVoid = state
+end)
+
+RunService.Heartbeat:Connect(function()
+    if not State.AntiVoid then return end
+    local lr = getRoot(LocalPlayer)
+    if lr and lr.Position.Y < (Workspace.FallenPartsDestroyHeight + 10) then
+        lr.CFrame = CFrame.new(State.SpawnPos)
+        lr.Velocity = Vector3.zero
+        lr.RotVelocity = Vector3.zero
+    end
+end)
+
+createToggle(MiscTab, "Anti-Fling", false, function(state)
+    State.AntiFling = state
+end)
+
+local flingBlocked = {}
+RunService.RenderStepped:Connect(function()
+    if not State.AntiFling then return end
+    for _, plr in Players:GetPlayers() do
+        if plr == LocalPlayer or flingBlocked[plr] then continue end
+        local hrp = getRoot(plr)
+        if hrp and hrp.AssemblyLinearVelocity.Magnitude > 67 then
+            flingBlocked[plr] = true
+            local char = plr.Character
+            if char then
+                for _, part in char:GetDescendants() do
+                    if part:IsA("BasePart") then
+                        part.CanCollide = false
+                    end
+                end
+            end
+        end
+    end
+end)
+
+createSection(MiscTab, "Theme")
+createDropdown(MiscTab, "Select Theme",
+    {"Default", "Amethyst", "Crimson", "Emerald", "Ocean", "Sunset", "Rose", "Mono"},
+    "Default",
+    function(opt)
+        local th = ThemePresets[opt]
+        if not th then return end
+        Theme.Accent = th.Accent
+        Theme.Bg = th.Bg
+        tween(main, 0.3, {BackgroundColor3 = th.Bg})
+        tween(sidebar, 0.3, {BackgroundColor3 = Theme.Panel})
+        tween(topBar, 0.3, {BackgroundColor3 = Theme.Panel})
+        tween(floatBtn, 0.3, {BackgroundColor3 = th.Accent})
+        for _, tab in ipairs(Tabs) do
+            if tab == ActiveTab then
+                tween(tab.Button, 0.3, {BackgroundColor3 = th.Accent})
+            end
+        end
+        notify("Theme", "Applied: " .. opt, 2)
+    end
+)
+
+-- ============================================================
+-- PLAYER JOIN / LEAVE
+-- ============================================================
+Players.PlayerAdded:Connect(function()
+    task.wait(1)
+    pcall(function() targetDropdown.Refresh(getPlayerList()) end)
+end)
+Players.PlayerRemoving:Connect(function()
+    task.wait(1)
+    pcall(function() targetDropdown.Refresh(getPlayerList()) end)
+end)
+
+-- ============================================================
+-- STARTUP
+-- ============================================================
+notify("🚔 Police Officer Hub", "v3.0 Loaded! Stay safe, officer.", 5)
+task.delay(2, function()
+    notify("Tip", "Use the floating button to reopen if closed.", 5)
+end)
+
+setclipboard("https://discord.gg/xGucmFjGVD")
